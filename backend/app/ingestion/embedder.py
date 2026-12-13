@@ -1,7 +1,9 @@
 """Lazy embedding generation using the configured SentenceTransformer model."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from threading import Lock
+from time import perf_counter
 from typing import Any
 
 from sentence_transformers import SentenceTransformer
@@ -17,7 +19,15 @@ class EmbeddingError(RuntimeError):
     """Raised when the embedding model cannot be loaded or generate embeddings."""
 
 
-def get_embedding_model() -> SentenceTransformer:
+@dataclass(slots=True)
+class EmbeddingTimings:
+    """Optional timings for one embedding call; values are milliseconds."""
+
+    model_initialization_ms: float | None = None
+    encoding_ms: float | None = None
+
+
+def get_embedding_model(*, timings: EmbeddingTimings | None = None) -> SentenceTransformer:
     """Load the embedding model once on CPU and reuse the initialized instance.
 
     The model is not loaded when this module is imported. The lock ensures that
@@ -34,26 +44,38 @@ def get_embedding_model() -> SentenceTransformer:
     global _model
 
     if _model is not None:
+        if timings is not None:
+            timings.model_initialization_ms = 0.0
         return _model
 
     with _model_lock:
         if _model is not None:
+            if timings is not None:
+                timings.model_initialization_ms = 0.0
             return _model
 
+        started_at = perf_counter() if timings is not None else None
         try:
             model = SentenceTransformer(MODEL_NAME, device="cpu")
             model.eval()
+            model_dimension = model.get_sentence_embedding_dimension()
+            if model_dimension != EMBEDDING_DIMENSION:
+                raise EmbeddingError(
+                    f"Embedding model '{MODEL_NAME}' returned dimension "
+                    f"{model_dimension}; expected {EMBEDDING_DIMENSION}"
+                )
+        except EmbeddingError:
+            raise
         except Exception as exc:
             raise EmbeddingError(
                 f"Could not load embedding model '{MODEL_NAME}' on CPU: {exc}"
             ) from exc
-
-        model_dimension = model.get_sentence_embedding_dimension()
-        if model_dimension != EMBEDDING_DIMENSION:
-            raise EmbeddingError(
-                f"Embedding model '{MODEL_NAME}' returned dimension "
-                f"{model_dimension}; expected {EMBEDDING_DIMENSION}"
-            )
+        finally:
+            if timings is not None and started_at is not None:
+                timings.model_initialization_ms = max(
+                    0.0,
+                    (perf_counter() - started_at) * 1000.0,
+                )
 
         _model = model
         return _model
@@ -77,14 +99,17 @@ def _validate_embedding_dimension(embedding: Sequence[Any], context: str) -> lis
 
     if len(embedding) != EMBEDDING_DIMENSION:
         raise EmbeddingError(
-            f"{context} returned {len(embedding)} dimensions; "
-            f"expected {EMBEDDING_DIMENSION}"
+            f"{context} returned {len(embedding)} dimensions; expected {EMBEDDING_DIMENSION}"
         )
 
     return [float(value) for value in embedding]
 
 
-def generate_embedding(text: str) -> list[float]:
+def generate_embedding(
+    text: str,
+    *,
+    timings: EmbeddingTimings | None = None,
+) -> list[float]:
     """Generate a 384-dimensional embedding for one text input.
 
     Args:
@@ -99,7 +124,8 @@ def generate_embedding(text: str) -> list[float]:
     """
 
     validated_text = _validate_text(text)
-    model = get_embedding_model()
+    model = get_embedding_model(timings=timings) if timings is not None else get_embedding_model()
+    started_at = perf_counter() if timings is not None else None
 
     try:
         encoded = model.encode(
@@ -113,9 +139,10 @@ def generate_embedding(text: str) -> list[float]:
     except EmbeddingError:
         raise
     except Exception as exc:
-        raise EmbeddingError(
-            f"Could not generate embedding for the input text: {exc}"
-        ) from exc
+        raise EmbeddingError(f"Could not generate embedding for the input text: {exc}") from exc
+    finally:
+        if timings is not None and started_at is not None:
+            timings.encoding_ms = max(0.0, (perf_counter() - started_at) * 1000.0)
 
     if not isinstance(embedding, list):
         raise EmbeddingError("Embedding generation returned an invalid result.")
@@ -166,14 +193,10 @@ def generate_embeddings_batch(
     except EmbeddingError:
         raise
     except Exception as exc:
-        raise EmbeddingError(
-            f"Could not generate embeddings for the batch: {exc}"
-        ) from exc
+        raise EmbeddingError(f"Could not generate embeddings for the batch: {exc}") from exc
 
     if not isinstance(embeddings, list) or len(embeddings) != len(validated_texts):
-        raise EmbeddingError(
-            "Batch embedding generation returned an invalid result."
-        )
+        raise EmbeddingError("Batch embedding generation returned an invalid result.")
 
     return [
         _validate_embedding_dimension(

@@ -1,0 +1,35 @@
+{
+  "manifest_version": "1.0",
+  "cases": [
+    {
+      "scenario_id": "INC-001",
+      "query": "Since the latest production release, the billing payment API has started returning HTTP 500 responses. What evidence should I inspect first?",
+      "ground_truth_path": "data/synthetic/scenarios/INC-001/ground_truth.json"
+    },
+    {
+      "scenario_id": "INC-002",
+      "query": "The order processing worker is failing requests because its database connection pool appears exhausted. What should I check?",
+      "ground_truth_path": "data/synthetic/scenarios/INC-002/ground_truth.json"
+    },
+    {
+      "scenario_id": "INC-003",
+      "query": "After a configuration deployment, Kubernetes pods for the catalog API repeatedly enter CrashLoopBackOff. What evidence can explain the restart?",
+      "ground_truth_path": "data/synthetic/scenarios/INC-003/ground_truth.json"
+    },
+    {
+      "scenario_id": "INC-004",
+      "query": "Prometheus has stopped scraping metrics from the notification service target. How should I investigate the scrape failures?",
+      "ground_truth_path": "data/synthetic/scenarios/INC-004/ground_truth.json"
+    },
+    {
+      "scenario_id": "INC-005",
+      "query": "The Grafana checkout dashboard shows incomplete or incorrect service metrics even though the service appears healthy. What should I inspect?",
+      "ground_truth_path": "data/synthetic/scenarios/INC-005/ground_truth.json"
+    },
+    {
+      "scenario_id": "INC-006",
+      "query": "Two microservices show similar HTTP 5xx symptoms, but I suspect their underlying causes may differ. What evidence should I compare?",
+      "ground_truth_path": "data/synthetic/scenarios/INC-006/ground_truth.json"
+    }
+  ]
+}

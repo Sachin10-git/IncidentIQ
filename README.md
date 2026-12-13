@@ -1,14 +1,12 @@
 # IncidentIQ
 
-IncidentIQ is a self-correcting, agentic incident investigation platform. It is
-designed to investigate production incidents using evidence from GitHub issues,
-postmortems, technical documentation, runbooks, and synthetic incident scenarios.
+IncidentIQ is an incident investigation platform designed to investigate
+production incidents using evidence from GitHub issues, postmortems, technical
+documentation, runbooks, and synthetic incident scenarios.
 
-The initial scaffold separates the FastAPI backend from the Next.js frontend and
-provides package boundaries for ingestion, retrieval, graph orchestration,
-investigation, persistence, and evaluation. The RAG pipeline, LangGraph nodes,
-LLM integrations, embeddings, and API business logic are intentionally not
-implemented yet.
+The project separates the FastAPI backend from the Next.js frontend. The
+conventional Phase 2 Naive RAG services are implemented as Python modules; no
+investigation API endpoint or frontend flow is exposed yet.
 
 ## Project layout
 
@@ -16,6 +14,15 @@ implemented yet.
 - `frontend/` — Next.js App Router application
 - `PROJECT_CONTEXT.md` — objectives, architecture, stack, and development phases
 - `docker-compose.yml` — local backend, frontend, and Qdrant services
+
+## Phase 2 Naive RAG baseline
+
+The backend composes query embedding, read-only Qdrant retrieval, prompt
+construction, configured LLM generation, evidence citation validation, and
+SQLite investigation persistence. Automated tests use mocks. Live evaluation
+requires an explicit `--execute-live` flag; see
+[`docs/NAIVE_RAG_BASELINE.md`](docs/NAIVE_RAG_BASELINE.md) for configuration,
+metrics, and Windows commands. No live evaluation results are claimed here.
 
 ## Run locally
 
@@ -52,8 +59,8 @@ Copy `.env.example` to `.env`, then run:
 docker compose up --build
 ```
 
-The LLM provider, model services, and application integrations are configuration
-placeholders at this stage; no API keys are required to run the scaffold.
+Live LLM evaluation requires local provider configuration; no API key is needed
+for the dry-run or automated mocked test suite.
 
 ## Development checks
 

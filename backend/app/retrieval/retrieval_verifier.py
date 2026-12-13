@@ -1,5 +1,7 @@
 """Read-only retrieval verification against the local IncidentIQ Qdrant collection."""
 
+import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -7,12 +9,13 @@ from qdrant_client import QdrantClient
 from qdrant_client.http.models import ScoredPoint
 from qdrant_client.models import Distance
 
-from app.ingestion.embedder import EMBEDDING_DIMENSION, generate_embedding
+from app.ingestion.embedder import EMBEDDING_DIMENSION
 from app.retrieval.qdrant_store import (
     COLLECTION_NAME,
     QdrantConnectionError,
     create_qdrant_client,
 )
+from app.retrieval.query_embedder import embed_query
 
 
 class RetrievalVerificationError(RuntimeError):
@@ -33,6 +36,12 @@ class RetrievalResult:
     service: str | None
     component: str | None
     environment: str | None
+    text: str
+    source_name: str | None
+    source_url: str | None
+    version: str | None
+    document_type: str | None
+    scenario_id: str | None
 
 
 def validate_collection(
@@ -93,6 +102,10 @@ def parse_retrieval_result(
     if not isinstance(source_type, str) or not source_type.strip():
         raise RetrievalVerificationError(f"Retrieval result rank {rank} is missing source_type.")
 
+    text = payload.get("text")
+    if not isinstance(text, str) or not text.strip():
+        raise RetrievalVerificationError(f"Retrieval result rank {rank} is missing text.")
+
     def optional_text(field_name: str) -> str | None:
         value = payload.get(field_name)
         if value is None:
@@ -114,6 +127,12 @@ def parse_retrieval_result(
         service=optional_text("service"),
         component=optional_text("component"),
         environment=optional_text("environment"),
+        text=text,
+        source_name=optional_text("source_name"),
+        source_url=optional_text("source_url"),
+        version=optional_text("version"),
+        document_type=optional_text("document_type"),
+        scenario_id=optional_text("scenario_id"),
     )
 
 
@@ -124,6 +143,7 @@ def retrieve(
     top_k: int = 5,
     collection_name: str = COLLECTION_NAME,
     expected_point_count: int | None = None,
+    query_embedding: Sequence[float] | None = None,
 ) -> list[RetrievalResult]:
     """Embed a query and retrieve top-k points without modifying Qdrant."""
 
@@ -145,11 +165,17 @@ def retrieve(
                 f"expected {expected_point_count}"
             )
 
-        embedding = generate_embedding(query)
+        embedding = list(query_embedding) if query_embedding is not None else embed_query(query)
         if len(embedding) != EMBEDDING_DIMENSION:
             raise RetrievalVerificationError(
                 f"Query embedding dimension is {len(embedding)}; expected {EMBEDDING_DIMENSION}"
             )
+        try:
+            all_finite = all(math.isfinite(float(value)) for value in embedding)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise RetrievalVerificationError("Query embedding contains invalid values.") from exc
+        if not all_finite:
+            raise RetrievalVerificationError("Query embedding contains non-finite values.")
 
         try:
             response = selected_client.query_points(

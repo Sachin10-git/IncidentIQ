@@ -84,6 +84,11 @@ def make_scored_point(
             "component": "payment authorization",
             "environment": "production",
             "text": "A deployment-related payment 500 failure.",
+            "source_name": "Incident archive",
+            "source_url": "https://example.com/incident",
+            "version": "1.2.3",
+            "document_type": "postmortem",
+            "scenario_id": "INC-001",
         },
     )
 
@@ -91,7 +96,7 @@ def make_scored_point(
 def test_collection_selection(monkeypatch) -> None:
     client = MockQdrantClient()
     monkeypatch.setattr(
-        "app.retrieval.retrieval_verifier.generate_embedding",
+        "app.retrieval.retrieval_verifier.embed_query",
         lambda query: [0.1] * 384,
     )
 
@@ -119,7 +124,7 @@ def test_correct_query_embedding(monkeypatch) -> None:
         return [0.25] * 384
 
     monkeypatch.setattr(
-        "app.retrieval.retrieval_verifier.generate_embedding",
+        "app.retrieval.retrieval_verifier.embed_query",
         fake_embedding,
     )
 
@@ -141,7 +146,7 @@ def test_top_k_retrieval(monkeypatch) -> None:
     ]
     client = MockQdrantClient(points=points)
     monkeypatch.setattr(
-        "app.retrieval.retrieval_verifier.generate_embedding",
+        "app.retrieval.retrieval_verifier.embed_query",
         lambda query: [0.1] * 384,
     )
 
@@ -167,12 +172,18 @@ def test_result_parsing() -> None:
     assert result.service == "billing-payment-api"
     assert result.component == "payment authorization"
     assert result.environment == "production"
+    assert result.text == "A deployment-related payment 500 failure."
+    assert result.source_name == "Incident archive"
+    assert result.source_url == "https://example.com/incident"
+    assert result.version == "1.2.3"
+    assert result.document_type == "postmortem"
+    assert result.scenario_id == "INC-001"
 
 
 def test_empty_results(monkeypatch) -> None:
     client = MockQdrantClient(points=[])
     monkeypatch.setattr(
-        "app.retrieval.retrieval_verifier.generate_embedding",
+        "app.retrieval.retrieval_verifier.embed_query",
         lambda query: [0.1] * 384,
     )
 
@@ -218,7 +229,7 @@ def test_qdrant_connection_error(monkeypatch) -> None:
         query_error=RuntimeError("connection refused"),
     )
     monkeypatch.setattr(
-        "app.retrieval.retrieval_verifier.generate_embedding",
+        "app.retrieval.retrieval_verifier.embed_query",
         lambda query: [0.1] * 384,
     )
 
@@ -232,7 +243,7 @@ def test_qdrant_connection_error(monkeypatch) -> None:
 def test_invalid_embedding_dimension(monkeypatch) -> None:
     client = MockQdrantClient(points=[make_scored_point()])
     monkeypatch.setattr(
-        "app.retrieval.retrieval_verifier.generate_embedding",
+        "app.retrieval.retrieval_verifier.embed_query",
         lambda query: [0.1] * 383,
     )
 

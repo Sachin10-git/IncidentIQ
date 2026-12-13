@@ -10,7 +10,6 @@ from qdrant_client.models import Distance, VectorParams
 
 from app.core.config import Settings, get_settings
 
-
 COLLECTION_NAME = "incidentiq_knowledge"
 VECTOR_DIMENSION = 384
 

@@ -49,6 +49,12 @@ class FakeEmbeddingModel:
         ]
         return self.normalize(rows)
 
+    def eval(self):
+        return self
+
+    def get_sentence_embedding_dimension(self) -> int:
+        return 384
+
 
 def test_batch_embedding_shape(monkeypatch) -> None:
     monkeypatch.setattr(embedder, "_model", FakeEmbeddingModel())
@@ -124,3 +130,37 @@ def test_batch_and_individual_results_match(monkeypatch) -> None:
                 strict=True,
             )
         )
+
+
+def test_model_initialization_and_query_encoding_timings_are_separate(monkeypatch) -> None:
+    clock_values = iter([10.0, 10.125, 20.0, 20.010])
+    monkeypatch.setattr(embedder, "perf_counter", lambda: next(clock_values))
+    monkeypatch.setattr(embedder, "_model", None)
+    monkeypatch.setattr(
+        embedder,
+        "SentenceTransformer",
+        lambda *args, **kwargs: FakeEmbeddingModel(),
+    )
+    timings = embedder.EmbeddingTimings()
+
+    vector = embedder.generate_embedding("query text", timings=timings)
+
+    assert len(vector) == 384
+    assert timings.model_initialization_ms == pytest.approx(125.0)
+    assert timings.encoding_ms == pytest.approx(10.0)
+
+
+def test_cached_model_reports_zero_initialization_and_does_not_reload(monkeypatch) -> None:
+    model = FakeEmbeddingModel()
+    monkeypatch.setattr(embedder, "_model", model)
+    monkeypatch.setattr(
+        embedder,
+        "SentenceTransformer",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("model reloaded")),
+    )
+    timings = embedder.EmbeddingTimings()
+
+    loaded = embedder.get_embedding_model(timings=timings)
+
+    assert loaded is model
+    assert timings.model_initialization_ms == 0.0

@@ -3,8 +3,8 @@
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
@@ -13,6 +13,15 @@ class Settings(BaseSettings):
     """Application settings for IncidentIQ."""
 
     QDRANT_URL: str = "http://localhost:6333"
+    RETRIEVAL_TOP_K: int = 5
+    PROMPT_CONTEXT_TOKEN_BUDGET: int = 8192
+    PROMPT_ANSWER_TOKEN_RESERVE: int = 2048
+    PROMPT_EVIDENCE_TOKEN_BUDGET: int = 4096
+    DATABASE_URL: str = "sqlite:///./incidentiq.db"
+    LLM_PROVIDER: str = "groq"
+    GROQ_API_KEY: SecretStr | None = None
+    GROQ_MODEL: str = "openai/gpt-oss-120b"
+    LLM_REQUEST_TIMEOUT: float = Field(default=30.0, gt=0)
 
     model_config = SettingsConfigDict(
         env_file=PROJECT_ROOT / ".env",
