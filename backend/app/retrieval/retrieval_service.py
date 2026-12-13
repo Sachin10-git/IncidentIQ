@@ -35,3 +35,33 @@ def retrieve_evidence(
         collection_name=collection_name,
         query_embedding=query_embedding,
     )
+
+
+def retrieve_candidate_evidence(
+    query: str,
+    *,
+    client: QdrantClient | None = None,
+    candidate_k: int | None = None,
+    collection_name: str = COLLECTION_NAME,
+    settings: Settings | None = None,
+    query_embedding: Sequence[float] | None = None,
+) -> list[RetrievalResult]:
+    """Fetch the initial Qdrant candidate pool without invoking a reranker.
+
+    Candidate-pool size is independent of the final ``RETRIEVAL_TOP_K``. Results
+    retain Qdrant order, original ranks, scores, text, and source metadata.
+    """
+
+    active_settings = settings or get_settings()
+    pool_size = active_settings.RETRIEVAL_CANDIDATE_K if candidate_k is None else candidate_k
+    if isinstance(pool_size, bool) or not isinstance(pool_size, int) or pool_size <= 0:
+        raise ValueError("candidate_k must be a positive integer.")
+
+    return retrieve_evidence(
+        query,
+        client=client,
+        top_k=pool_size,
+        collection_name=collection_name,
+        settings=active_settings,
+        query_embedding=query_embedding,
+    )

@@ -14,6 +14,8 @@ class Settings(BaseSettings):
 
     QDRANT_URL: str = "http://localhost:6333"
     RETRIEVAL_TOP_K: int = 5
+    RETRIEVAL_CANDIDATE_K: int = 20
+    RERANKER_MODEL: str = "BAAI/bge-reranker-base"
     PROMPT_CONTEXT_TOKEN_BUDGET: int = 8192
     PROMPT_ANSWER_TOKEN_RESERVE: int = 2048
     PROMPT_EVIDENCE_TOKEN_BUDGET: int = 4096

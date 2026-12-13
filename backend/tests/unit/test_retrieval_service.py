@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 from app.core.config import Settings
 from app.retrieval.qdrant_store import QdrantConnectionError
-from app.retrieval.retrieval_service import retrieve_evidence
+from app.retrieval.retrieval_service import retrieve_candidate_evidence, retrieve_evidence
 from app.retrieval.retrieval_verifier import RetrievalVerificationError
 from qdrant_client.http.models import ScoredPoint
 from qdrant_client.models import Distance, VectorParams
@@ -240,4 +240,100 @@ def test_retrieval_does_not_write_to_qdrant(monkeypatch) -> None:
 
     retrieve_evidence("incident query", client=client)
 
+    assert client.write_calls == 0
+
+
+def test_candidate_retrieval_uses_candidate_pool_independent_of_final_top_k(monkeypatch) -> None:
+    queries = mock_query_embedding(monkeypatch)
+    points = [
+        point(
+            point_id=f"00000000-0000-0000-0000-{index:012d}",
+            score=score,
+            payload={
+                "chunk_id": f"chunk-{index}",
+                "document_id": f"doc-{index}",
+                "text": f"Evidence text {index}.",
+                "source_type": "postmortem",
+                "source_name": f"Source {index}",
+                "source_url": f"https://example.test/{index}",
+                "service": "payments",
+                "component": "api",
+                "environment": "production",
+                "version": "2.1",
+                "document_type": "incident_report",
+                "scenario_id": "INC-001",
+            },
+        )
+        for index, score in ((1, 0.97), (2, 0.89), (3, 0.73))
+    ]
+    client = MockQdrantClient(points=points)
+
+    candidates = retrieve_candidate_evidence(
+        "incident query",
+        client=client,
+        settings=Settings(RETRIEVAL_TOP_K=1, RETRIEVAL_CANDIDATE_K=3),
+    )
+
+    assert client.query_calls[0]["limit"] == 3
+    assert queries == ["incident query"]
+    assert len(candidates) == 3
+    assert [candidate.rank for candidate in candidates] == [1, 2, 3]
+    assert [candidate.score for candidate in candidates] == [0.97, 0.89, 0.73]
+    assert [candidate.document_id for candidate in candidates] == ["doc-1", "doc-2", "doc-3"]
+    assert [candidate.text for candidate in candidates] == [
+        "Evidence text 1.",
+        "Evidence text 2.",
+        "Evidence text 3.",
+    ]
+    assert [candidate.source_url for candidate in candidates] == [
+        "https://example.test/1",
+        "https://example.test/2",
+        "https://example.test/3",
+    ]
+    assert all(candidate.reranker_score is None for candidate in candidates)
+    assert all(candidate.reranked_rank is None for candidate in candidates)
+
+
+def test_explicit_candidate_pool_size_overrides_configuration(monkeypatch) -> None:
+    mock_query_embedding(monkeypatch)
+    client = MockQdrantClient(points=[point()])
+
+    retrieve_candidate_evidence(
+        "incident query",
+        client=client,
+        candidate_k=2,
+        settings=Settings(RETRIEVAL_CANDIDATE_K=9),
+    )
+
+    assert client.query_calls[0]["limit"] == 2
+
+
+def test_empty_candidate_pool_returns_empty_list(monkeypatch) -> None:
+    mock_query_embedding(monkeypatch)
+    client = MockQdrantClient()
+
+    candidates = retrieve_candidate_evidence("incident query", client=client, candidate_k=6)
+
+    assert candidates == []
+    assert client.query_calls[0]["limit"] == 6
+
+
+@pytest.mark.parametrize("candidate_k", [0, -1, True, 1.5])
+def test_invalid_candidate_pool_size_is_rejected(candidate_k: object) -> None:
+    with pytest.raises(ValueError, match="candidate_k"):
+        retrieve_candidate_evidence("incident query", candidate_k=candidate_k)  # type: ignore[arg-type]
+
+
+def test_candidate_retrieval_is_read_only_and_does_not_load_reranker(monkeypatch) -> None:
+    mock_query_embedding(monkeypatch)
+    client = MockQdrantClient(points=[point()])
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Initial candidate retrieval must not load or call CrossEncoder.")
+
+    monkeypatch.setattr("app.retrieval.reranker.get_reranker_model", forbidden)
+
+    candidates = retrieve_candidate_evidence("incident query", client=client)
+
+    assert len(candidates) == 1
     assert client.write_calls == 0

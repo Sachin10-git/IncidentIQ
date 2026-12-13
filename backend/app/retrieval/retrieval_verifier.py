@@ -42,6 +42,8 @@ class RetrievalResult:
     version: str | None
     document_type: str | None
     scenario_id: str | None
+    reranker_score: float | None = None
+    reranked_rank: int | None = None
 
 
 def validate_collection(
