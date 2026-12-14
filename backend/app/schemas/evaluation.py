@@ -3,6 +3,7 @@
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.investigation import InvestigationResponse
+from app.schemas.prompt import IncidentContext
 
 
 class EvaluationCase(BaseModel):
@@ -13,6 +14,7 @@ class EvaluationCase(BaseModel):
     scenario_id: str = Field(pattern=r"^INC-00[1-6]$")
     query: str = Field(min_length=1)
     ground_truth_path: str = Field(min_length=1)
+    incident_context: IncidentContext | None = None
 
 
 class EvaluationManifest(BaseModel):

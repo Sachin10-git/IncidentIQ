@@ -24,12 +24,22 @@
     {
       "scenario_id": "INC-005",
       "query": "The Grafana checkout dashboard shows incomplete or incorrect service metrics even though the service appears healthy. What should I inspect?",
-      "ground_truth_path": "data/synthetic/scenarios/INC-005/ground_truth.json"
+      "ground_truth_path": "data/synthetic/scenarios/INC-005/ground_truth.json",
+      "incident_context": {
+        "service": "commerce-checkout-api",
+        "component": "Grafana dashboard query",
+        "environment": "production"
+      }
     },
     {
       "scenario_id": "INC-006",
       "query": "Two microservices show similar HTTP 5xx symptoms, but I suspect their underlying causes may differ. What evidence should I compare?",
-      "ground_truth_path": "data/synthetic/scenarios/INC-006/ground_truth.json"
+      "ground_truth_path": "data/synthetic/scenarios/INC-006/ground_truth.json",
+      "incident_context": {
+        "service": "identity-session-api",
+        "component": "identity provider dependency",
+        "environment": "production"
+      }
     }
   ]
 }

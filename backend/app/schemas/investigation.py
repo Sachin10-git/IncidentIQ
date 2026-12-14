@@ -21,6 +21,7 @@ ErrorCategory = Literal[
     "llm_authentication_error",
     "llm_rate_limit_error",
     "llm_provider_error",
+    "structured_output_validation_error",
     "citation_validation_error",
     "persistence_error",
     "unknown_error",
@@ -102,6 +103,8 @@ class InvestigationRunRecord(BaseModel):
     citation_summary: CitationValidationSummary | None = None
 
     latency: StageLatencies = Field(default_factory=StageLatencies)
+    # Additive graph/evaluation metadata; older Phase 2 records remain valid.
+    workflow_metadata: dict[str, Any] | None = None
 
     failed_stage: str | None = None
     error_category: ErrorCategory | None = None

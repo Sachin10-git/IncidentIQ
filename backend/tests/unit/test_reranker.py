@@ -183,9 +183,9 @@ def test_empty_candidates_return_without_loading_model(monkeypatch) -> None:
 def test_cached_model_is_loaded_once_per_model_name(monkeypatch) -> None:
     instances = []
 
-    def load(model_name, *, device):
+    def load(model_name, *, device, max_length):
         model = object()
-        instances.append((model_name, device, model))
+        instances.append((model_name, device, max_length, model))
         return model
 
     monkeypatch.setattr(reranker, "_models", {})
@@ -196,7 +196,32 @@ def test_cached_model_is_loaded_once_per_model_name(monkeypatch) -> None:
     second = reranker.get_reranker_model(settings=settings)
 
     assert first is second
-    assert instances == [("test/reranker", "cpu", first)]
+    assert instances == [("test/reranker", "cpu", 512, first)]
+
+
+@pytest.mark.parametrize("evidence_text", ["short evidence text", "word " * 700])
+def test_cross_encoder_has_tokenizer_limit_without_mutating_evidence(
+    monkeypatch, evidence_text
+) -> None:
+    captured = {}
+
+    class LoadedModel:
+        def predict(self, pairs, *, show_progress_bar):
+            captured["pairs"] = pairs
+            return [0.8]
+
+    def load(model_name, *, device, max_length):
+        captured.update(model_name=model_name, device=device, max_length=max_length)
+        return LoadedModel()
+
+    monkeypatch.setattr(reranker, "_models", {})
+    monkeypatch.setattr(reranker, "CrossEncoder", load)
+    candidate = item(1, text=evidence_text)
+    result = reranker.rerank_evidence("query " * 700, [candidate], top_k=1)
+
+    assert captured["max_length"] == 512
+    assert captured["pairs"] == [("query " * 700, evidence_text)]
+    assert result[0].text == evidence_text
 
 
 def test_model_load_and_prediction_errors_are_application_errors(monkeypatch) -> None:

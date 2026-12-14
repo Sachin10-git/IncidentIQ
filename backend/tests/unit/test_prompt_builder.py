@@ -75,6 +75,18 @@ def test_constructs_system_and_user_prompts_with_retrieved_evidence() -> None:
     assert prompt.prompt_version == "1.0"
 
 
+def test_supplemental_context_is_included_in_base_prompt_token_budget() -> None:
+    prompt = build(supplemental_context="Grading indicates ambiguous evidence.")
+    assert "Structured evidence analysis" in prompt.user_prompt
+    assert "Grading indicates ambiguous evidence." in prompt.user_prompt
+
+    with pytest.raises(prompt_builder.PromptConstructionError):
+        build(
+            supplemental_context=" ".join(["supplement"] * 200),
+            settings=settings(context=80, answer=20, evidence=30),
+        )
+
+
 def test_stable_evidence_ids_and_original_retrieval_order() -> None:
     evidence = [make_evidence(4), make_evidence(2), make_evidence(9)]
 

@@ -5,7 +5,6 @@ import json
 import math
 import os
 import re
-import tempfile
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -16,6 +15,8 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 import httpx
+
+from app.ingestion.atomic_files import atomic_write_new_file
 
 GITHUB_API_ROOT = "https://api.github.com"
 GITHUB_HOST = "api.github.com"
@@ -391,34 +392,6 @@ def _validate_existing_github_issue(
     return True
 
 
-def _atomic_write_new_file(destination: Path, raw_bytes: bytes) -> None:
-    """Atomically create a destination without overwriting existing data."""
-
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    file_descriptor, temporary_name = tempfile.mkstemp(
-        dir=destination.parent,
-        prefix=f".{destination.name}.",
-        suffix=".tmp",
-    )
-    temporary_path = Path(temporary_name)
-
-    try:
-        with os.fdopen(file_descriptor, "wb") as temporary_file:
-            temporary_file.write(raw_bytes)
-            temporary_file.flush()
-            os.fsync(temporary_file.fileno())
-
-        try:
-            os.link(temporary_path, destination)
-        except FileExistsError as exc:
-            raise FileExistsError(f"Destination was created concurrently: {destination}") from exc
-    finally:
-        try:
-            temporary_path.unlink(missing_ok=True)
-        except OSError:
-            pass
-
-
 def _append_collection_log(
     raw_dir: Path,
     result: GitHubIssueCollectionResult,
@@ -751,7 +724,7 @@ def collect_github_issues(
             checksum = _sha256_bytes(raw_bytes)
 
             try:
-                _atomic_write_new_file(destination, raw_bytes)
+                atomic_write_new_file(destination, raw_bytes)
             except FileExistsError:
                 result = GitHubIssueCollectionResult(
                     repository=repository,

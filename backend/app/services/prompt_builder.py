@@ -119,6 +119,7 @@ def build_incident_prompt(
     evidence: Sequence[RetrievalResult],
     *,
     context: IncidentContext | Mapping[str, Any] | None = None,
+    supplemental_context: str | None = None,
     settings: Settings | None = None,
     token_counter: TokenCounter | None = None,
 ) -> StructuredPrompt:
@@ -158,11 +159,20 @@ def build_incident_prompt(
 
     active_counter = token_counter or _bge_token_count
     normalized_context = _normalize_context(context)
+    if supplemental_context is not None and (
+        not isinstance(supplemental_context, str) or not supplemental_context.strip()
+    ):
+        raise PromptConstructionError("supplemental_context must be non-empty text or None.")
     base_user_prompt = (
         "Incident query (verbatim):\n"
         f"{original_incident_query}\n\n"
         f"{_format_context(normalized_context)}"
     )
+    if supplemental_context:
+        base_user_prompt += (
+            "\n\nStructured evidence analysis (derived from supplied evidence):\n"
+            + supplemental_context.strip()
+        )
     base_prompt_tokens = _validated_token_count(
         active_counter,
         SYSTEM_PROMPT + "\n" + base_user_prompt,

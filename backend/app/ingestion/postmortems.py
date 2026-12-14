@@ -5,7 +5,6 @@ import json
 import math
 import os
 import re
-import tempfile
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -19,6 +18,8 @@ from urllib.parse import unquote, urljoin, urlsplit
 from uuid import UUID
 
 import httpx
+
+from app.ingestion.atomic_files import atomic_write_new_file
 
 POSTMORTEMS_OUTPUT_URL = "https://postmortems.app/output/"
 POSTMORTEMS_HOST = "postmortems.app"
@@ -435,34 +436,6 @@ def _existing_record_status(
     return "already_exists", checksum
 
 
-def _atomic_write_new_file(destination: Path, raw_bytes: bytes) -> None:
-    """Atomically create a destination without overwriting an existing file."""
-
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    file_descriptor, temporary_name = tempfile.mkstemp(
-        dir=destination.parent,
-        prefix=f".{destination.name}.",
-        suffix=".tmp",
-    )
-
-    temporary_path = Path(temporary_name)
-    try:
-        with os.fdopen(file_descriptor, "wb") as temporary_file:
-            temporary_file.write(raw_bytes)
-            temporary_file.flush()
-            os.fsync(temporary_file.fileno())
-
-        try:
-            os.link(temporary_path, destination)
-        except FileExistsError as exc:
-            raise FileExistsError(f"Destination was created concurrently: {destination}") from exc
-    finally:
-        try:
-            temporary_path.unlink(missing_ok=True)
-        except OSError:
-            pass
-
-
 def _append_collection_log(
     raw_dir: Path,
     result: PostmortemDownloadResult,
@@ -794,7 +767,7 @@ def download_postmortem_record_with_client(
 
         checksum = _sha256_bytes(raw_bytes)
         try:
-            _atomic_write_new_file(destination, raw_bytes)
+            atomic_write_new_file(destination, raw_bytes)
         except FileExistsError:
             existing_status, existing_checksum = _existing_record_status(
                 destination,

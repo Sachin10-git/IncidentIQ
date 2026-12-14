@@ -112,6 +112,13 @@ def test_default_manifest_contains_six_queries_only() -> None:
     loaded = load_evaluation_manifest()
     assert len(loaded.cases) == 6
     assert all("root cause" not in case.query.lower() for case in loaded.cases)
+    assert all(
+        case.incident_context is None
+        for case in loaded.cases
+        if case.scenario_id not in {"INC-005", "INC-006"}
+    )
+    assert loaded.cases[-1].incident_context is not None
+    assert loaded.cases[-1].incident_context.service == "identity-session-api"
 
 
 def test_recall_at_k_uses_relevant_document_set() -> None:
@@ -153,6 +160,7 @@ def test_evaluation_never_passes_ground_truth_to_pipeline_and_calculates_metrics
     )
 
     assert pipeline.received == [case.query for case in active_manifest.cases]
+    assert all(isinstance(query, str) for query in pipeline.received)
     assert all("GROUND_TRUTH_CANARY_SECRET" not in query for query in pipeline.received)
     assert report.cases[0].recall_at_k == 1.0
     assert report.cases[1].recall_at_k == 0.0

@@ -13,6 +13,7 @@ from app.retrieval.retrieval_verifier import RetrievalResult
 
 _models: dict[str, CrossEncoder] = {}
 _model_lock = Lock()
+_MAX_CROSS_ENCODER_SEQUENCE_LENGTH = 512
 
 
 class RerankerError(RuntimeError):
@@ -40,7 +41,11 @@ def get_reranker_model(
         if cached is not None:
             return cached
         try:
-            model = CrossEncoder(selected_name, device="cpu")
+            model = CrossEncoder(
+                selected_name,
+                device="cpu",
+                max_length=_MAX_CROSS_ENCODER_SEQUENCE_LENGTH,
+            )
         except Exception as exc:
             raise RerankerError(
                 f"Could not load reranker model '{selected_name}'."

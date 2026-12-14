@@ -1,0 +1,152 @@
+{
+  "evaluation": "phase4_langgraph_workflow",
+  "manifest_version": "1.0",
+  "created_at": "2026-12-14T16:20:21.377589+00:00",
+  "case_count": 1,
+  "cases": [
+    {
+      "scenario_id": "INC-001",
+      "query": "Since the latest production release, the billing payment API has started returning HTTP 500 responses. What evidence should I inspect first?",
+      "workflow_status": "insufficient_evidence",
+      "correction_count": 2,
+      "retrieval_history": [
+        {
+          "attempt": 1,
+          "query": "Since the latest production release, the billing payment API has started returning HTTP 500 responses. What evidence should I inspect first?\n\nIncident context: service: payment API; environment: production; symptoms: HTTP 500",
+          "evidence": [],
+          "used_fallback": false,
+          "status": "failed",
+          "error_message": "Candidate retrieval failed (QdrantConnectionError)."
+        },
+        {
+          "attempt": 2,
+          "query": "Original incident query: Since the latest production release, the billing payment API has started returning HTTP 500 responses. What evidence should I inspect first?\n\nIncident context: service: payment API; environment: production; symptoms: HTTP 500\n\nEvidence search focus: evidence directly related to the incident symptoms\n\nRelated search terminology: server error; internal server error; HTTP 5xx",
+          "evidence": [],
+          "used_fallback": true,
+          "status": "failed",
+          "error_message": "Fallback retrieval failed (QdrantConnectionError)."
+        },
+        {
+          "attempt": 3,
+          "query": "Original incident query: Since the latest production release, the billing payment API has started returning HTTP 500 responses. What evidence should I inspect first?\n\nIncident context: service: payment API; environment: production; symptoms: HTTP 500\n\nEvidence search focus: evidence directly related to the incident symptoms\n\nRelated search terminology: server error; internal server error; HTTP 5xx",
+          "evidence": [],
+          "used_fallback": true,
+          "status": "failed",
+          "error_message": "Fallback retrieval failed (QdrantConnectionError)."
+        }
+      ],
+      "grading_history": [
+        {
+          "attempt": 1,
+          "grades": [],
+          "overall_classification": "insufficient",
+          "conflicting_evidence_ids": [],
+          "outdated_evidence_ids": [],
+          "status": "empty",
+          "error_message": null
+        },
+        {
+          "attempt": 2,
+          "grades": [],
+          "overall_classification": "insufficient",
+          "conflicting_evidence_ids": [],
+          "outdated_evidence_ids": [],
+          "status": "empty",
+          "error_message": null
+        },
+        {
+          "attempt": 3,
+          "grades": [],
+          "overall_classification": "insufficient",
+          "conflicting_evidence_ids": [],
+          "outdated_evidence_ids": [],
+          "status": "empty",
+          "error_message": null
+        }
+      ],
+      "selected_evidence": [],
+      "citations": [],
+      "citation_validation": null,
+      "evidence_verification": null,
+      "investigation_report": {
+        "status": "insufficient_evidence",
+        "original_incident_query": "Since the latest production release, the billing payment API has started returning HTTP 500 responses. What evidence should I inspect first?",
+        "incident_summary": "Available evidence is insufficient to determine a supported incident explanation.",
+        "observed_facts": [],
+        "root_cause_hypotheses": [],
+        "conflicting_evidence_ids": [],
+        "uncertainty": "No root cause is established from the available evidence.",
+        "diagnostic_steps": [],
+        "evidence_gaps": [
+          "No reranked evidence was available to grade.",
+          "Correction limit (2) reached without sufficient evidence."
+        ],
+        "limitations": [
+          "No causal conclusion or root-cause hypothesis is provided."
+        ],
+        "raw_answer_text": null,
+        "provider": null,
+        "model": null,
+        "finish_reason": null,
+        "citation_validation": null
+      },
+      "generation_result": null,
+      "node_latency_ms": {
+        "context_analyzer": [
+          7.298500000615604
+        ],
+        "retriever": [
+          4550.467399996705
+        ],
+        "reranker": [
+          0.5772000004071742,
+          0.5481999978655949,
+          0.4499000060604885
+        ],
+        "evidence_grader": [
+          0.6608999974559993,
+          0.7708000048296526,
+          0.7352999964496121
+        ],
+        "fallback_retriever": [
+          4365.857500000857,
+          4383.282999995572
+        ],
+        "evidence_abstention": [
+          0.44519999937620014
+        ]
+      },
+      "latency": {
+        "embedding_latency_ms": null,
+        "embedding_model_initialization_latency_ms": null,
+        "query_encoding_latency_ms": null,
+        "retrieval_latency_ms": 13299.607899993134,
+        "prompt_construction_latency_ms": null,
+        "llm_generation_latency_ms": null,
+        "citation_validation_latency_ms": null,
+        "persistence_latency_ms": null,
+        "total_pipeline_latency_ms": 13311.172599998827
+      },
+      "run_id": "b42732ed-0500-456b-ac16-fdb3616c0fa3",
+      "generation_attempted": false,
+      "generation_completed": false,
+      "valid_citation_occurrences": 0,
+      "invalid_citation_occurrences": 0,
+      "citation_occurrences": 0,
+      "error": null,
+      "persistence_status": "saved"
+    }
+  ],
+  "metrics": {
+    "completion_rate": 0.0,
+    "abstention_rate": 1.0,
+    "failed_run_count": 0,
+    "mean_correction_count": 2,
+    "maximum_correction_count": 2,
+    "answer_completion_rate": null,
+    "citation_validity_rate": null,
+    "mean_total_latency_ms": 13311.172599998827,
+    "manual_answer_quality_assessed": false,
+    "answer_quality_note": "Automatic workflow metrics do not assess root-cause correctness."
+  }
+}
