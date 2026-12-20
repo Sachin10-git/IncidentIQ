@@ -67,3 +67,29 @@ class IncidentSubmissionResponse(BaseModel):
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("Incident creation timestamp must include timezone information.")
         return value.astimezone(timezone.utc)
+
+
+class IncidentSummary(BaseModel):
+    """Public incident-list item containing only dashboard summary fields."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    incident_id: str = Field(min_length=1)
+    title: str
+    affected_service: str | None = None
+    environment: str | None = None
+    severity: IncidentSeverity
+    status: IncidentStatus
+    created_at: datetime
+
+
+class IncidentListResponse(BaseModel):
+    """Paginated incident summaries, with zero pages for an empty result set."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    items: list[IncidentSummary]
+    page: int = Field(ge=1)
+    page_size: int = Field(ge=1, le=100)
+    total_count: int = Field(ge=0)
+    total_pages: int = Field(ge=0)

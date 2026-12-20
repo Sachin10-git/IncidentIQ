@@ -3,6 +3,15 @@
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class ServiceIncidentCount(BaseModel):
+    """Count of incidents for one affected service; null means no service recorded."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    service: str | None = None
+    count: int = Field(ge=0)
+
+
 class IncidentIQMetrics(BaseModel):
     """Persisted incident and investigation totals and outcome rates."""
 
@@ -11,6 +20,7 @@ class IncidentIQMetrics(BaseModel):
     total_incidents: int = Field(ge=0)
     incidents_by_status: dict[str, int]
     incidents_by_severity: dict[str, int]
+    incidents_by_service: list[ServiceIncidentCount]
     total_investigation_runs: int = Field(ge=0)
     investigations_by_status: dict[str, int]
     investigation_completion_rate: float | None = Field(

@@ -6,12 +6,19 @@ import threading
 from datetime import datetime, timezone
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 
 from app.core.config import Settings, get_settings
 from app.graph.workflow import build_investigation_workflow
-from app.schemas.incident import IncidentSubmissionRequest, IncidentSubmissionResponse
+from app.schemas.incident import (
+    IncidentListResponse,
+    IncidentSeverity,
+    IncidentStatus,
+    IncidentSubmissionRequest,
+    IncidentSubmissionResponse,
+    IncidentSummary,
+)
 from app.schemas.incident_history import IncidentHistoryResponse
 from app.schemas.incident_investigation import IncidentInvestigationResponse
 from app.services.incident_history import build_incident_history_response
@@ -90,6 +97,57 @@ def submit_incident(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Could not persist submitted incident.",
         ) from exc
+
+
+@router.get("", response_model=IncidentListResponse)
+def list_incidents(
+    repository: Annotated[IncidentRepository, Depends(get_incident_repository)],
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    status_filter: Annotated[IncidentStatus | None, Query(alias="status")] = None,
+    severity: IncidentSeverity | None = None,
+    service: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+) -> IncidentListResponse:
+    """List persisted incident summaries with exact pagination and filters."""
+
+    service_filter = service.strip() if service is not None else None
+    if service is not None and not service_filter:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="service must not be blank.",
+        )
+    try:
+        incidents, total_count = repository.list_incidents(
+            page=page,
+            page_size=page_size,
+            status=status_filter,
+            severity=severity,
+            service=service_filter,
+        )
+    except IncidentPersistenceError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not list incidents.",
+        ) from exc
+
+    return IncidentListResponse(
+        items=[
+            IncidentSummary(
+                incident_id=incident.incident_id,
+                title=incident.title,
+                affected_service=incident.affected_service,
+                environment=incident.environment,
+                severity=incident.severity,
+                status=incident.status,
+                created_at=incident.created_at,
+            )
+            for incident in incidents
+        ],
+        page=page,
+        page_size=page_size,
+        total_count=total_count,
+        total_pages=(total_count + page_size - 1) // page_size,
+    )
 
 
 @router.post(

@@ -44,6 +44,7 @@ def collect_metrics(
         total_incidents=sum(incident_statuses.values()),
         incidents_by_status=incident_statuses,
         incidents_by_severity=severity_counts,
+        incidents_by_service=incident_metrics["by_service"],
         total_investigation_runs=total_runs,
         investigations_by_status=run_statuses,
         investigation_completion_rate=completion_rate,

@@ -9,8 +9,9 @@ from app.api.v1.incidents import (
 from app.db.sqlite import SQLiteDatabase
 from app.main import app
 from app.retrieval.retrieval_verifier import RetrievalResult
-from app.schemas.incident import IncidentSubmissionRequest
+from app.schemas.incident import IncidentSubmissionRequest, IncidentSubmissionResponse
 from app.schemas.investigation_report import InvestigationReport
+from app.services.incident_investigation import _incident_graph_input
 from app.services.incidents import IncidentRepository
 from app.services.investigation_runs import InvestigationRunRepository
 from fastapi.testclient import TestClient
@@ -45,6 +46,34 @@ def create_incident(repository):
             },
         )
     )
+
+
+def test_additional_technical_context_is_available_to_the_investigation_query():
+    incident = IncidentSubmissionRequest(
+        title="Checkout errors",
+        description="The service returns HTTP 500.",
+        affected_service="checkout-api",
+        environment="production",
+        severity="high",
+        additional_context={
+            "application_version": "2.4.1",
+            "error_logs": "Database timeout after deploy",
+            "deployment_context": "Release 42 replaced the pool configuration",
+            "additional_investigation_context": "Compare the previous release behavior",
+        },
+    )
+    stored_incident = IncidentSubmissionResponse(
+        incident_id="incident-context-test",
+        **incident.model_dump(),
+    )
+
+    query, context, _symptoms = _incident_graph_input(stored_incident)
+
+    assert context is not None
+    assert context.application_version == "2.4.1"
+    assert "Error logs and messages:\nDatabase timeout after deploy" in query
+    assert "Deployment context:\nRelease 42 replaced the pool configuration" in query
+    assert "Additional investigation context:\nCompare the previous release behavior" in query
 
 
 class SuccessfulGraph:

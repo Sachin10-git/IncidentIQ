@@ -65,6 +65,22 @@ def _incident_graph_input(
 
     query = f"Incident: {incident.title}\nSeverity: {incident.severity}\n\n{incident.description}"
     extra = incident.additional_context or {}
+    technical_context = [
+        ("Error logs and messages", extra.get("error_logs")),
+        ("Deployment context", extra.get("deployment_context")),
+        (
+            "Additional investigation context",
+            extra.get("additional_investigation_context"),
+        ),
+    ]
+    context_lines = [
+        f"{label}:\n{value.strip()}"
+        for label, value in technical_context
+        if isinstance(value, str) and value.strip()
+    ]
+    if context_lines:
+        query = f"{query}\n\nAdditional technical context:\n" + "\n\n".join(context_lines)
+
     component = extra.get("component") if isinstance(extra.get("component"), str) else None
     version_value = extra.get("application_version", extra.get("version"))
     application_version = version_value if isinstance(version_value, str) else None

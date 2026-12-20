@@ -2,12 +2,14 @@
 
 import json
 import sqlite3
+from typing import Any
 from uuid import uuid4
 
 from pydantic import ValidationError
 
 from app.db.sqlite import DatabaseError, SQLiteDatabase, get_database
 from app.schemas.incident import (
+    IncidentSeverity,
     IncidentStatus,
     IncidentSubmissionRequest,
     IncidentSubmissionResponse,
@@ -83,6 +85,58 @@ class IncidentRepository:
             return IncidentSubmissionResponse.model_validate_json(row["record_json"])
         except (ValidationError, ValueError) as exc:
             raise IncidentPersistenceError("Stored incident record is invalid.") from exc
+
+    def list_incidents(
+        self,
+        *,
+        page: int = 1,
+        page_size: int = 20,
+        status: IncidentStatus | None = None,
+        severity: IncidentSeverity | None = None,
+        service: str | None = None,
+    ) -> tuple[list[IncidentSubmissionResponse], int]:
+        """Return a page of incidents and its exact filtered count."""
+
+        if page < 1 or not 1 <= page_size <= 100:
+            raise ValueError("page must be positive and page_size must be between 1 and 100.")
+
+        conditions: list[str] = []
+        parameters: list[str] = []
+        if status is not None:
+            conditions.append("status = ?")
+            parameters.append(status)
+        if severity is not None:
+            conditions.append("json_extract(record_json, '$.severity') = ?")
+            parameters.append(severity)
+        if service is not None:
+            conditions.append("json_extract(record_json, '$.affected_service') = ?")
+            parameters.append(service)
+        where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+
+        try:
+            with self.database.transaction() as connection:
+                total_count = int(
+                    connection.execute(
+                        f"SELECT COUNT(*) AS count FROM incidents {where_clause}",
+                        parameters,
+                    ).fetchone()["count"]
+                )
+                rows = connection.execute(
+                    f"""
+                    SELECT record_json FROM incidents
+                    {where_clause}
+                    ORDER BY created_at DESC, incident_id ASC
+                    LIMIT ? OFFSET ?
+                    """,
+                    [*parameters, page_size, (page - 1) * page_size],
+                ).fetchall()
+                incidents = [
+                    IncidentSubmissionResponse.model_validate_json(row["record_json"])
+                    for row in rows
+                ]
+        except (sqlite3.Error, DatabaseError, ValidationError, ValueError) as exc:
+            raise IncidentPersistenceError("Could not list submitted incidents.") from exc
+        return incidents, total_count
 
     def update_status(
         self,
@@ -170,8 +224,8 @@ class IncidentRepository:
             raise IncidentPersistenceError("Could not start incident investigation.") from exc
         return updated
 
-    def aggregate_metrics(self) -> dict[str, dict[str, int]]:
-        """Return persisted incident counts grouped by lifecycle status and severity."""
+    def aggregate_metrics(self) -> dict[str, Any]:
+        """Return persisted counts grouped by status, severity, and affected service."""
 
         try:
             with self.database.transaction() as connection:
@@ -186,6 +240,15 @@ class IncidentRepository:
                     GROUP BY severity
                     """
                 ).fetchall()
+                service_rows = connection.execute(
+                    """
+                    SELECT json_extract(record_json, '$.affected_service') AS service,
+                           COUNT(*) AS count
+                    FROM incidents
+                    GROUP BY service
+                    ORDER BY count DESC, service IS NULL, service COLLATE NOCASE ASC
+                    """
+                ).fetchall()
         except (sqlite3.Error, DatabaseError) as exc:
             raise IncidentPersistenceError("Could not calculate incident metrics.") from exc
         return {
@@ -195,4 +258,8 @@ class IncidentRepository:
                 for row in severity_rows
                 if row["severity"] is not None
             },
+            "by_service": [
+                {"service": row["service"], "count": int(row["count"])}
+                for row in service_rows
+            ],
         }

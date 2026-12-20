@@ -26,12 +26,13 @@ def metrics_context(tmp_path):
     app.dependency_overrides.pop(get_investigation_run_repository, None)
 
 
-def incident(repository, title, severity):
+def incident(repository, title, severity, service=None):
     return repository.create(
         IncidentSubmissionRequest(
             title=title,
             description="A persisted test incident.",
             severity=severity,
+            affected_service=service,
         )
     )
 
@@ -67,6 +68,7 @@ def test_empty_database_returns_zero_counts_and_null_aggregates(metrics_context)
             "failed": 0,
         },
         "incidents_by_severity": {"low": 0, "medium": 0, "high": 0, "critical": 0},
+        "incidents_by_service": [],
         "total_investigation_runs": 0,
         "investigations_by_status": {
             "in_progress": 0,
@@ -117,6 +119,7 @@ def test_populated_metrics_reflect_persisted_statuses_and_durations(metrics_cont
         "high": 2,
         "critical": 0,
     }
+    assert body["incidents_by_service"] == [{"service": None, "count": 3}]
     assert body["total_investigation_runs"] == 4
     assert body["investigations_by_status"] == {
         "in_progress": 1,
@@ -128,3 +131,20 @@ def test_populated_metrics_reflect_persisted_statuses_and_durations(metrics_cont
     assert body["failed_investigation_count"] == 1
     assert body["insufficient_evidence_count"] == 1
     assert body["average_investigation_duration_ms"] == 2000.0
+
+
+def test_service_distribution_aggregates_all_incidents_and_groups_unassigned(metrics_context):
+    client, incidents, _runs = metrics_context
+    incident(incidents, "Orders 1", "low", service="orders-api")
+    incident(incidents, "Orders 2", "medium", service="orders-api")
+    incident(incidents, "Billing", "high", service="billing-api")
+    incident(incidents, "Unassigned", "low")
+
+    response = client.get("/api/metrics")
+
+    assert response.status_code == 200
+    assert response.json()["incidents_by_service"] == [
+        {"service": "orders-api", "count": 2},
+        {"service": "billing-api", "count": 1},
+        {"service": None, "count": 1},
+    ]
