@@ -231,3 +231,69 @@ class InvestigationRunRepository:
         except (sqlite3.Error, DatabaseError) as exc:
             raise InvestigationPersistenceError("Could not list investigation runs.") from exc
         return [self._deserialize(row["record_json"]) for row in rows]
+
+    def list_runs_for_incident(self, incident_id: str) -> list[InvestigationRunRecord]:
+        """Return all runs associated with an incident in chronological order."""
+
+        if not isinstance(incident_id, str) or not incident_id.strip():
+            raise ValueError("incident_id must not be empty.")
+        try:
+            with self.database.transaction() as connection:
+                rows = connection.execute(
+                    """
+                    SELECT record_json FROM investigation_runs
+                    WHERE json_extract(record_json, '$.incident_id') = ?
+                    ORDER BY created_at ASC, run_id ASC
+                    """,
+                    (incident_id,),
+                ).fetchall()
+        except (sqlite3.Error, DatabaseError) as exc:
+            raise InvestigationPersistenceError(
+                "Could not retrieve incident investigation history."
+            ) from exc
+        return [self._deserialize(row["record_json"]) for row in rows]
+
+    def aggregate_metrics(self) -> dict[str, Any]:
+        """Aggregate run outcomes and recorded total duration in SQLite."""
+
+        try:
+            with self.database.transaction() as connection:
+                rows = connection.execute(
+                    """
+                    SELECT
+                        CASE
+                            WHEN json_extract(record_json, '$.workflow_metadata.workflow_status')
+                                 IN ('in_progress', 'completed', 'failed', 'insufficient_evidence')
+                            THEN json_extract(record_json, '$.workflow_metadata.workflow_status')
+                            ELSE status
+                        END AS execution_status,
+                        COUNT(*) AS count
+                    FROM investigation_runs
+                    GROUP BY execution_status
+                    """
+                ).fetchall()
+                duration_row = connection.execute(
+                    """
+                    SELECT AVG(CAST(
+                        json_extract(record_json, '$.latency.total_pipeline_latency_ms')
+                        AS REAL
+                    )) AS average_duration_ms
+                    FROM investigation_runs
+                    WHERE json_type(
+                        record_json, '$.latency.total_pipeline_latency_ms'
+                    ) IN ('integer', 'real')
+                    """
+                ).fetchone()
+        except (sqlite3.Error, DatabaseError) as exc:
+            raise InvestigationPersistenceError(
+                "Could not calculate investigation metrics."
+            ) from exc
+        return {
+            "by_status": {str(row["execution_status"]): int(row["count"]) for row in rows},
+            "total_count": sum(int(row["count"]) for row in rows),
+            "average_duration_ms": (
+                float(duration_row["average_duration_ms"])
+                if duration_row and duration_row["average_duration_ms"] is not None
+                else None
+            ),
+        }

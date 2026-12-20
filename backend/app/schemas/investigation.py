@@ -77,6 +77,7 @@ class InvestigationRunRecord(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     status: RunStatus = "in_progress"
+    incident_id: str | None = None
 
     original_incident_query: str = Field(min_length=1)
     incident_context: dict[str, Any] | None = None

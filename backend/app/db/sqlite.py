@@ -62,7 +62,7 @@ class SQLiteDatabase:
             connection.close()
 
     def initialize(self) -> None:
-        """Create the investigation table and history index idempotently."""
+        """Create application tables and indexes idempotently."""
 
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -82,6 +82,26 @@ class SQLiteDatabase:
                 )
                 connection.execute(
                     """
+                    CREATE TABLE IF NOT EXISTS incidents (
+                        incident_id TEXT PRIMARY KEY NOT NULL,
+                        created_at TEXT NOT NULL,
+                        status TEXT NOT NULL CHECK (status IN (
+                            'submitted', 'investigating', 'completed',
+                            'insufficient_evidence', 'failed'
+                        )),
+                        record_json TEXT NOT NULL
+                    )
+                    """
+                )
+                self._migrate_incident_status_constraint(connection)
+                connection.execute(
+                    """
+                    CREATE INDEX IF NOT EXISTS ix_incidents_created_at
+                    ON incidents(created_at DESC, incident_id)
+                    """
+                )
+                connection.execute(
+                    """
                     CREATE INDEX IF NOT EXISTS ix_investigation_runs_created_at
                     ON investigation_runs(created_at DESC, run_id)
                     """
@@ -92,6 +112,38 @@ class SQLiteDatabase:
             raise DatabaseError("Could not create the configured SQLite database path.") from exc
         except sqlite3.Error as exc:
             raise DatabaseError("Could not initialize the SQLite schema.") from exc
+
+    @staticmethod
+    def _migrate_incident_status_constraint(connection: sqlite3.Connection) -> None:
+        """Expand the status check on databases created by the submission-only API."""
+
+        row = connection.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'incidents'"
+        ).fetchone()
+        definition = " ".join(str(row["sql"] or "").lower().split()) if row else ""
+        if "check (status in ('submitted'))" not in definition:
+            return
+        connection.execute(
+            """
+            CREATE TABLE incidents_migrated (
+                incident_id TEXT PRIMARY KEY NOT NULL,
+                created_at TEXT NOT NULL,
+                status TEXT NOT NULL CHECK (status IN (
+                    'submitted', 'investigating', 'completed',
+                    'insufficient_evidence', 'failed'
+                )),
+                record_json TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO incidents_migrated (incident_id, created_at, status, record_json)
+            SELECT incident_id, created_at, status, record_json FROM incidents
+            """
+        )
+        connection.execute("DROP TABLE incidents")
+        connection.execute("ALTER TABLE incidents_migrated RENAME TO incidents")
 
 
 @lru_cache
