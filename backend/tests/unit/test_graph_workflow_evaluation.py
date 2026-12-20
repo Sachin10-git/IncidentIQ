@@ -27,10 +27,12 @@ class FakeGraph:
         fail: bool = False,
         validation_diagnostics=None,
         error_category: str | None = None,
+        generation_error_diagnostics=None,
     ) -> None:
         self.fail = fail
         self.validation_diagnostics = validation_diagnostics or []
         self.error_category = error_category
+        self.generation_error_diagnostics = generation_error_diagnostics
         self.received = []
 
     def stream(self, state, *, stream_mode):
@@ -109,6 +111,7 @@ class FakeGraph:
                     else None
                 ),
                 "validation_diagnostics": self.validation_diagnostics,
+                "generation_error_diagnostics": self.generation_error_diagnostics,
             }
         }
 
@@ -185,6 +188,7 @@ def test_evaluation_passes_only_query_and_persists_history(tmp_path) -> None:
         "error_category",
         "error_message",
         "validation_diagnostics",
+        "generation_error_diagnostics",
     }
     assert stream_mode == "updates"
     assert initial_state["original_incident_query"] == manifest.cases[0].query
@@ -290,6 +294,36 @@ def test_validation_diagnostics_are_persisted_in_failed_run_metadata(tmp_path) -
     record = repository(tmp_path).get_run(case["run_id"])
     assert case["workflow_status"] == "failed"
     assert record.workflow_metadata["validation_diagnostics"] == diagnostics
+
+
+def test_rate_limit_diagnostics_are_persisted_without_provider_body(tmp_path) -> None:
+    diagnostics = {
+        "http_status": 429,
+        "retry_after": "1.5",
+        "retry_after_seconds": 1.5,
+        "rate_limit_remaining_tokens": "0",
+        "provider_error_category": "rate_limit_exceeded",
+        "attempt": 2,
+        "max_attempts": 2,
+    }
+    report = run_graph_evaluation(
+        graph=FakeGraph(
+            error_category="llm_rate_limit_error",
+            generation_error_diagnostics=diagnostics,
+        ),
+        manifest=load_evaluation_manifest(),
+        selected_scenario="INC-001",
+        repository=repository(tmp_path),
+        settings=Settings(_env_file=None),
+    )
+    case = report["cases"][0]
+    record = repository(tmp_path).get_run(case["run_id"])
+    assert case["generation_error_diagnostics"] == diagnostics
+    assert record.workflow_metadata["generation_error_diagnostics"] == diagnostics
+    assert case["workflow_status"] == record.status == "failed"
+    serialized = json.dumps(record.workflow_metadata)
+    assert "authorization" not in serialized.lower()
+    assert "private provider" not in serialized.lower()
 
 
 def test_generator_validation_diagnostics_reach_sqlite_without_raw_values(tmp_path) -> None:

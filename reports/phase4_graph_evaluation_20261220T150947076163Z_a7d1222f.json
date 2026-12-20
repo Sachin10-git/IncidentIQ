@@ -1,0 +1,818 @@
+{
+  "evaluation": "phase4_langgraph_workflow",
+  "manifest_version": "1.0",
+  "created_at": "2026-12-20T15:09:47.076163+00:00",
+  "case_count": 6,
+  "cases": [
+    {
+      "scenario_id": "INC-001",
+      "query": "Since the latest production release, the billing payment API has started returning HTTP 500 responses. What evidence should I inspect first?",
+      "workflow_status": "insufficient_evidence",
+      "correction_count": 2,
+      "retrieval_history": [
+        {
+          "attempt": 1,
+          "query": "Since the latest production release, the billing payment API has started returning HTTP 500 responses. What evidence should I inspect first?\n\nIncident context: service: billing payment API; environment: production; symptoms: HTTP 500",
+          "evidence": [],
+          "used_fallback": false,
+          "status": "failed",
+          "error_message": "Candidate retrieval failed (QdrantConnectionError)."
+        },
+        {
+          "attempt": 2,
+          "query": "Original incident query: Since the latest production release, the billing payment API has started returning HTTP 500 responses. What evidence should I inspect first?\n\nIncident context: service: billing payment API; environment: production; symptoms: HTTP 500\n\nEvidence search focus: evidence directly related to the incident symptoms\n\nRelated search terminology: server error; internal server error; HTTP 5xx",
+          "evidence": [],
+          "used_fallback": true,
+          "status": "failed",
+          "error_message": "Fallback retrieval failed (QdrantConnectionError)."
+        },
+        {
+          "attempt": 3,
+          "query": "Original incident query: Since the latest production release, the billing payment API has started returning HTTP 500 responses. What evidence should I inspect first?\n\nIncident context: service: billing payment API; environment: production; symptoms: HTTP 500\n\nEvidence search focus: evidence directly related to the incident symptoms\n\nRelated search terminology: server error; internal server error; HTTP 5xx",
+          "evidence": [],
+          "used_fallback": true,
+          "status": "failed",
+          "error_message": "Fallback retrieval failed (QdrantConnectionError)."
+        }
+      ],
+      "grading_history": [
+        {
+          "attempt": 1,
+          "grades": [],
+          "overall_classification": "insufficient",
+          "conflicting_evidence_ids": [],
+          "outdated_evidence_ids": [],
+          "status": "empty",
+          "error_message": null
+        },
+        {
+          "attempt": 2,
+          "grades": [],
+          "overall_classification": "insufficient",
+          "conflicting_evidence_ids": [],
+          "outdated_evidence_ids": [],
+          "status": "empty",
+          "error_message": null
+        },
+        {
+          "attempt": 3,
+          "grades": [],
+          "overall_classification": "insufficient",
+          "conflicting_evidence_ids": [],
+          "outdated_evidence_ids": [],
+          "status": "empty",
+          "error_message": null
+        }
+      ],
+      "selected_evidence": [],
+      "citations": [],
+      "citation_validation": null,
+      "evidence_verification": null,
+      "investigation_report": {
+        "status": "insufficient_evidence",
+        "original_incident_query": "Since the latest production release, the billing payment API has started returning HTTP 500 responses. What evidence should I inspect first?",
+        "incident_summary": "Available evidence is insufficient to determine a supported incident explanation.",
+        "observed_facts": [],
+        "root_cause_hypotheses": [],
+        "conflicting_evidence_ids": [],
+        "uncertainty": "No root cause is established from the available evidence.",
+        "diagnostic_steps": [],
+        "evidence_gaps": [
+          "No reranked evidence was available to grade.",
+          "Correction limit (2) reached without sufficient evidence."
+        ],
+        "limitations": [
+          "No causal conclusion or root-cause hypothesis is provided."
+        ],
+        "raw_answer_text": null,
+        "provider": null,
+        "model": null,
+        "finish_reason": null,
+        "citation_validation": null
+      },
+      "generation_result": null,
+      "validation_diagnostics": [],
+      "node_latency_ms": {
+        "context_analyzer": [
+          6.96639996021986
+        ],
+        "retriever": [
+          4723.4340000431985
+        ],
+        "reranker": [
+          1.4081000117585063,
+          0.354900024831295,
+          0.4267999902367592
+        ],
+        "evidence_grader": [
+          1.8271999433636665,
+          0.5542000290006399,
+          0.722200027666986
+        ],
+        "fallback_retriever": [
+          4526.999199995771,
+          4499.205700005405
+        ],
+        "evidence_abstention": [
+          0.6132000125944614
+        ]
+      },
+      "latency": {
+        "embedding_latency_ms": null,
+        "embedding_model_initialization_latency_ms": null,
+        "query_encoding_latency_ms": null,
+        "retrieval_latency_ms": 13749.638900044374,
+        "prompt_construction_latency_ms": null,
+        "llm_generation_latency_ms": null,
+        "citation_validation_latency_ms": null,
+        "persistence_latency_ms": null,
+        "total_pipeline_latency_ms": 13762.565899989568
+      },
+      "run_id": "f9036919-9639-44d7-b478-e483daebc9c4",
+      "generation_attempted": false,
+      "generation_completed": false,
+      "valid_citation_occurrences": 0,
+      "invalid_citation_occurrences": 0,
+      "citation_occurrences": 0,
+      "error": null,
+      "persistence_status": "saved"
+    },
+    {
+      "scenario_id": "INC-002",
+      "query": "The order processing worker is failing requests because its database connection pool appears exhausted. What should I check?",
+      "workflow_status": "insufficient_evidence",
+      "correction_count": 2,
+      "retrieval_history": [
+        {
+          "attempt": 1,
+          "query": "The order processing worker is failing requests because its database connection pool appears exhausted. What should I check?\n\nIncident context: service: order processing worker; component: database connection pool; symptoms: failing; database connection pool appears exhausted",
+          "evidence": [],
+          "used_fallback": false,
+          "status": "failed",
+          "error_message": "Candidate retrieval failed (QdrantConnectionError)."
+        },
+        {
+          "attempt": 2,
+          "query": "Original incident query: The order processing worker is failing requests because its database connection pool appears exhausted. What should I check?\n\nIncident context: service: order processing worker; component: database connection pool; symptoms: failing; database connection pool appears exhausted\n\nEvidence search focus: evidence directly related to the incident symptoms\n\nRelated search terminology: database connection exhaustion; connection limit",
+          "evidence": [],
+          "used_fallback": true,
+          "status": "failed",
+          "error_message": "Fallback retrieval failed (QdrantConnectionError)."
+        },
+        {
+          "attempt": 3,
+          "query": "Original incident query: The order processing worker is failing requests because its database connection pool appears exhausted. What should I check?\n\nIncident context: service: order processing worker; component: database connection pool; symptoms: failing; database connection pool appears exhausted\n\nEvidence search focus: evidence directly related to the incident symptoms\n\nRelated search terminology: database connection exhaustion; connection limit",
+          "evidence": [],
+          "used_fallback": true,
+          "status": "failed",
+          "error_message": "Fallback retrieval failed (QdrantConnectionError)."
+        }
+      ],
+      "grading_history": [
+        {
+          "attempt": 1,
+          "grades": [],
+          "overall_classification": "insufficient",
+          "conflicting_evidence_ids": [],
+          "outdated_evidence_ids": [],
+          "status": "empty",
+          "error_message": null
+        },
+        {
+          "attempt": 2,
+          "grades": [],
+          "overall_classification": "insufficient",
+          "conflicting_evidence_ids": [],
+          "outdated_evidence_ids": [],
+          "status": "empty",
+          "error_message": null
+        },
+        {
+          "attempt": 3,
+          "grades": [],
+          "overall_classification": "insufficient",
+          "conflicting_evidence_ids": [],
+          "outdated_evidence_ids": [],
+          "status": "empty",
+          "error_message": null
+        }
+      ],
+      "selected_evidence": [],
+      "citations": [],
+      "citation_validation": null,
+      "evidence_verification": null,
+      "investigation_report": {
+        "status": "insufficient_evidence",
+        "original_incident_query": "The order processing worker is failing requests because its database connection pool appears exhausted. What should I check?",
+        "incident_summary": "Available evidence is insufficient to determine a supported incident explanation.",
+        "observed_facts": [],
+        "root_cause_hypotheses": [],
+        "conflicting_evidence_ids": [],
+        "uncertainty": "No root cause is established from the available evidence.",
+        "diagnostic_steps": [],
+        "evidence_gaps": [
+          "No reranked evidence was available to grade.",
+          "Correction limit (2) reached without sufficient evidence."
+        ],
+        "limitations": [
+          "No causal conclusion or root-cause hypothesis is provided."
+        ],
+        "raw_answer_text": null,
+        "provider": null,
+        "model": null,
+        "finish_reason": null,
+        "citation_validation": null
+      },
+      "generation_result": null,
+      "validation_diagnostics": [],
+      "node_latency_ms": {
+        "context_analyzer": [
+          2.092399983666837
+        ],
+        "retriever": [
+          4452.577100018971
+        ],
+        "reranker": [
+          0.41560002136975527,
+          0.6015999242663383,
+          0.4024999216198921
+        ],
+        "evidence_grader": [
+          0.6325999274849892,
+          0.3643000964075327,
+          1.0730000212788582
+        ],
+        "fallback_retriever": [
+          4495.48380007036,
+          4515.315399970859
+        ],
+        "evidence_abstention": [
+          0.4126999992877245
+        ]
+      },
+      "latency": {
+        "embedding_latency_ms": null,
+        "embedding_model_initialization_latency_ms": null,
+        "query_encoding_latency_ms": null,
+        "retrieval_latency_ms": 13463.37630006019,
+        "prompt_construction_latency_ms": null,
+        "llm_generation_latency_ms": null,
+        "citation_validation_latency_ms": null,
+        "persistence_latency_ms": null,
+        "total_pipeline_latency_ms": 13469.412100035697
+      },
+      "run_id": "ed072ca7-dbf7-4a61-a57b-f5b8ffb1cc1b",
+      "generation_attempted": false,
+      "generation_completed": false,
+      "valid_citation_occurrences": 0,
+      "invalid_citation_occurrences": 0,
+      "citation_occurrences": 0,
+      "error": null,
+      "persistence_status": "saved"
+    },
+    {
+      "scenario_id": "INC-003",
+      "query": "After a configuration deployment, Kubernetes pods for the catalog API repeatedly enter CrashLoopBackOff. What evidence can explain the restart?",
+      "workflow_status": "insufficient_evidence",
+      "correction_count": 2,
+      "retrieval_history": [
+        {
+          "attempt": 1,
+          "query": "After a configuration deployment, Kubernetes pods for the catalog API repeatedly enter CrashLoopBackOff. What evidence can explain the restart?\n\nIncident context: service: catalog API; symptoms: CrashLoopBackOff; restart",
+          "evidence": [],
+          "used_fallback": false,
+          "status": "failed",
+          "error_message": "Candidate retrieval failed (QdrantConnectionError)."
+        },
+        {
+          "attempt": 2,
+          "query": "Original incident query: After a configuration deployment, Kubernetes pods for the catalog API repeatedly enter CrashLoopBackOff. What evidence can explain the restart?\n\nIncident context: service: catalog API; symptoms: CrashLoopBackOff; restart\n\nEvidence search focus: evidence directly related to the incident symptoms\n\nRelated search terminology: pod restart; container startup failure; Kubernetes pod events",
+          "evidence": [],
+          "used_fallback": true,
+          "status": "failed",
+          "error_message": "Fallback retrieval failed (QdrantConnectionError)."
+        },
+        {
+          "attempt": 3,
+          "query": "Original incident query: After a configuration deployment, Kubernetes pods for the catalog API repeatedly enter CrashLoopBackOff. What evidence can explain the restart?\n\nIncident context: service: catalog API; symptoms: CrashLoopBackOff; restart\n\nEvidence search focus: evidence directly related to the incident symptoms\n\nRelated search terminology: pod restart; container startup failure; Kubernetes pod events",
+          "evidence": [],
+          "used_fallback": true,
+          "status": "failed",
+          "error_message": "Fallback retrieval failed (QdrantConnectionError)."
+        }
+      ],
+      "grading_history": [
+        {
+          "attempt": 1,
+          "grades": [],
+          "overall_classification": "insufficient",
+          "conflicting_evidence_ids": [],
+          "outdated_evidence_ids": [],
+          "status": "empty",
+          "error_message": null
+        },
+        {
+          "attempt": 2,
+          "grades": [],
+          "overall_classification": "insufficient",
+          "conflicting_evidence_ids": [],
+          "outdated_evidence_ids": [],
+          "status": "empty",
+          "error_message": null
+        },
+        {
+          "attempt": 3,
+          "grades": [],
+          "overall_classification": "insufficient",
+          "conflicting_evidence_ids": [],
+          "outdated_evidence_ids": [],
+          "status": "empty",
+          "error_message": null
+        }
+      ],
+      "selected_evidence": [],
+      "citations": [],
+      "citation_validation": null,
+      "evidence_verification": null,
+      "investigation_report": {
+        "status": "insufficient_evidence",
+        "original_incident_query": "After a configuration deployment, Kubernetes pods for the catalog API repeatedly enter CrashLoopBackOff. What evidence can explain the restart?",
+        "incident_summary": "Available evidence is insufficient to determine a supported incident explanation.",
+        "observed_facts": [],
+        "root_cause_hypotheses": [],
+        "conflicting_evidence_ids": [],
+        "uncertainty": "No root cause is established from the available evidence.",
+        "diagnostic_steps": [],
+        "evidence_gaps": [
+          "No reranked evidence was available to grade.",
+          "Correction limit (2) reached without sufficient evidence."
+        ],
+        "limitations": [
+          "No causal conclusion or root-cause hypothesis is provided."
+        ],
+        "raw_answer_text": null,
+        "provider": null,
+        "model": null,
+        "finish_reason": null,
+        "citation_validation": null
+      },
+      "generation_result": null,
+      "validation_diagnostics": [],
+      "node_latency_ms": {
+        "context_analyzer": [
+          0.9179000044241548
+        ],
+        "retriever": [
+          4504.896800033748
+        ],
+        "reranker": [
+          0.269699958153069,
+          0.39820000529289246,
+          0.5024999845772982
+        ],
+        "evidence_grader": [
+          0.4000000189989805,
+          0.5784999812021852,
+          0.7348000071942806
+        ],
+        "fallback_retriever": [
+          4484.813299961388,
+          4515.554100042209
+        ],
+        "evidence_abstention": [
+          0.4075999604538083
+        ]
+      },
+      "latency": {
+        "embedding_latency_ms": null,
+        "embedding_model_initialization_latency_ms": null,
+        "query_encoding_latency_ms": null,
+        "retrieval_latency_ms": 13505.264200037345,
+        "prompt_construction_latency_ms": null,
+        "llm_generation_latency_ms": null,
+        "citation_validation_latency_ms": null,
+        "persistence_latency_ms": null,
+        "total_pipeline_latency_ms": 13509.50709998142
+      },
+      "run_id": "c491f194-4674-4318-8cf4-9301d28e016c",
+      "generation_attempted": false,
+      "generation_completed": false,
+      "valid_citation_occurrences": 0,
+      "invalid_citation_occurrences": 0,
+      "citation_occurrences": 0,
+      "error": null,
+      "persistence_status": "saved"
+    },
+    {
+      "scenario_id": "INC-004",
+      "query": "Prometheus has stopped scraping metrics from the notification service target. How should I investigate the scrape failures?",
+      "workflow_status": "insufficient_evidence",
+      "correction_count": 2,
+      "retrieval_history": [
+        {
+          "attempt": 1,
+          "query": "Prometheus has stopped scraping metrics from the notification service target. How should I investigate the scrape failures?\n\nIncident context: service: notification service; symptoms: scrape failures",
+          "evidence": [],
+          "used_fallback": false,
+          "status": "failed",
+          "error_message": "Candidate retrieval failed (QdrantConnectionError)."
+        },
+        {
+          "attempt": 2,
+          "query": "Original incident query: Prometheus has stopped scraping metrics from the notification service target. How should I investigate the scrape failures?\n\nIncident context: service: notification service; symptoms: scrape failures\n\nEvidence search focus: evidence directly related to the incident symptoms\n\nRelated search terminology: Prometheus scrape target; scrape failure; target down; Prometheus metric; Grafana panel; metric query",
+          "evidence": [],
+          "used_fallback": true,
+          "status": "failed",
+          "error_message": "Fallback retrieval failed (QdrantConnectionError)."
+        },
+        {
+          "attempt": 3,
+          "query": "Original incident query: Prometheus has stopped scraping metrics from the notification service target. How should I investigate the scrape failures?\n\nIncident context: service: notification service; symptoms: scrape failures\n\nEvidence search focus: evidence directly related to the incident symptoms\n\nRelated search terminology: Prometheus scrape target; scrape failure; target down; Prometheus metric; Grafana panel; metric query",
+          "evidence": [],
+          "used_fallback": true,
+          "status": "failed",
+          "error_message": "Fallback retrieval failed (QdrantConnectionError)."
+        }
+      ],
+      "grading_history": [
+        {
+          "attempt": 1,
+          "grades": [],
+          "overall_classification": "insufficient",
+          "conflicting_evidence_ids": [],
+          "outdated_evidence_ids": [],
+          "status": "empty",
+          "error_message": null
+        },
+        {
+          "attempt": 2,
+          "grades": [],
+          "overall_classification": "insufficient",
+          "conflicting_evidence_ids": [],
+          "outdated_evidence_ids": [],
+          "status": "empty",
+          "error_message": null
+        },
+        {
+          "attempt": 3,
+          "grades": [],
+          "overall_classification": "insufficient",
+          "conflicting_evidence_ids": [],
+          "outdated_evidence_ids": [],
+          "status": "empty",
+          "error_message": null
+        }
+      ],
+      "selected_evidence": [],
+      "citations": [],
+      "citation_validation": null,
+      "evidence_verification": null,
+      "investigation_report": {
+        "status": "insufficient_evidence",
+        "original_incident_query": "Prometheus has stopped scraping metrics from the notification service target. How should I investigate the scrape failures?",
+        "incident_summary": "Available evidence is insufficient to determine a supported incident explanation.",
+        "observed_facts": [],
+        "root_cause_hypotheses": [],
+        "conflicting_evidence_ids": [],
+        "uncertainty": "No root cause is established from the available evidence.",
+        "diagnostic_steps": [],
+        "evidence_gaps": [
+          "No reranked evidence was available to grade.",
+          "Correction limit (2) reached without sufficient evidence."
+        ],
+        "limitations": [
+          "No causal conclusion or root-cause hypothesis is provided."
+        ],
+        "raw_answer_text": null,
+        "provider": null,
+        "model": null,
+        "finish_reason": null,
+        "citation_validation": null
+      },
+      "generation_result": null,
+      "validation_diagnostics": [],
+      "node_latency_ms": {
+        "context_analyzer": [
+          2.3158000549301505
+        ],
+        "retriever": [
+          4487.983400002122
+        ],
+        "reranker": [
+          0.2847999567165971,
+          0.4911000141873956,
+          0.8208000799641013
+        ],
+        "evidence_grader": [
+          0.4325000336393714,
+          1.0456000454723835,
+          7.854799972847104
+        ],
+        "fallback_retriever": [
+          4711.528899963014,
+          4761.441299924627
+        ],
+        "evidence_abstention": [
+          0.9419999551028013
+        ]
+      },
+      "latency": {
+        "embedding_latency_ms": null,
+        "embedding_model_initialization_latency_ms": null,
+        "query_encoding_latency_ms": null,
+        "retrieval_latency_ms": 13960.953599889763,
+        "prompt_construction_latency_ms": null,
+        "llm_generation_latency_ms": null,
+        "citation_validation_latency_ms": null,
+        "persistence_latency_ms": null,
+        "total_pipeline_latency_ms": 13975.23199999705
+      },
+      "run_id": "4e334df7-ee5a-4524-87b7-a860b7319d90",
+      "generation_attempted": false,
+      "generation_completed": false,
+      "valid_citation_occurrences": 0,
+      "invalid_citation_occurrences": 0,
+      "citation_occurrences": 0,
+      "error": null,
+      "persistence_status": "saved"
+    },
+    {
+      "scenario_id": "INC-005",
+      "query": "The Grafana checkout dashboard shows incomplete or incorrect service metrics even though the service appears healthy. What should I inspect?",
+      "workflow_status": "insufficient_evidence",
+      "correction_count": 2,
+      "retrieval_history": [
+        {
+          "attempt": 1,
+          "query": "The Grafana checkout dashboard shows incomplete or incorrect service metrics even though the service appears healthy. What should I inspect?\n\nIncident context: service: commerce-checkout-api; component: Grafana dashboard query; environment: production; symptoms: incorrect service metrics",
+          "evidence": [],
+          "used_fallback": false,
+          "status": "failed",
+          "error_message": "Candidate retrieval failed (QdrantConnectionError)."
+        },
+        {
+          "attempt": 2,
+          "query": "Original incident query: The Grafana checkout dashboard shows incomplete or incorrect service metrics even though the service appears healthy. What should I inspect?\n\nIncident context: service: commerce-checkout-api; component: Grafana dashboard query; environment: production; symptoms: incorrect service metrics\n\nEvidence search focus: evidence directly related to the incident symptoms\n\nRelated search terminology: Prometheus metric; Grafana panel; metric query",
+          "evidence": [],
+          "used_fallback": true,
+          "status": "failed",
+          "error_message": "Fallback retrieval failed (QdrantConnectionError)."
+        },
+        {
+          "attempt": 3,
+          "query": "Original incident query: The Grafana checkout dashboard shows incomplete or incorrect service metrics even though the service appears healthy. What should I inspect?\n\nIncident context: service: commerce-checkout-api; component: Grafana dashboard query; environment: production; symptoms: incorrect service metrics\n\nEvidence search focus: evidence directly related to the incident symptoms\n\nRelated search terminology: Prometheus metric; Grafana panel; metric query",
+          "evidence": [],
+          "used_fallback": true,
+          "status": "failed",
+          "error_message": "Fallback retrieval failed (QdrantConnectionError)."
+        }
+      ],
+      "grading_history": [
+        {
+          "attempt": 1,
+          "grades": [],
+          "overall_classification": "insufficient",
+          "conflicting_evidence_ids": [],
+          "outdated_evidence_ids": [],
+          "status": "empty",
+          "error_message": null
+        },
+        {
+          "attempt": 2,
+          "grades": [],
+          "overall_classification": "insufficient",
+          "conflicting_evidence_ids": [],
+          "outdated_evidence_ids": [],
+          "status": "empty",
+          "error_message": null
+        },
+        {
+          "attempt": 3,
+          "grades": [],
+          "overall_classification": "insufficient",
+          "conflicting_evidence_ids": [],
+          "outdated_evidence_ids": [],
+          "status": "empty",
+          "error_message": null
+        }
+      ],
+      "selected_evidence": [],
+      "citations": [],
+      "citation_validation": null,
+      "evidence_verification": null,
+      "investigation_report": {
+        "status": "insufficient_evidence",
+        "original_incident_query": "The Grafana checkout dashboard shows incomplete or incorrect service metrics even though the service appears healthy. What should I inspect?",
+        "incident_summary": "Available evidence is insufficient to determine a supported incident explanation.",
+        "observed_facts": [],
+        "root_cause_hypotheses": [],
+        "conflicting_evidence_ids": [],
+        "uncertainty": "No root cause is established from the available evidence.",
+        "diagnostic_steps": [],
+        "evidence_gaps": [
+          "No reranked evidence was available to grade.",
+          "Correction limit (2) reached without sufficient evidence."
+        ],
+        "limitations": [
+          "No causal conclusion or root-cause hypothesis is provided."
+        ],
+        "raw_answer_text": null,
+        "provider": null,
+        "model": null,
+        "finish_reason": null,
+        "citation_validation": null
+      },
+      "generation_result": null,
+      "validation_diagnostics": [],
+      "node_latency_ms": {
+        "context_analyzer": [
+          17.345800064504147
+        ],
+        "retriever": [
+          18481.376599986106
+        ],
+        "reranker": [
+          1.3740999856963754,
+          1.449699979275465,
+          0.727499951608479
+        ],
+        "evidence_grader": [
+          1.8022999865934253,
+          1.4135000528767705,
+          0.8521000854671001
+        ],
+        "fallback_retriever": [
+          32865.13509997167,
+          7429.077500011772
+        ],
+        "evidence_abstention": [
+          0.5604999605566263
+        ]
+      },
+      "latency": {
+        "embedding_latency_ms": null,
+        "embedding_model_initialization_latency_ms": null,
+        "query_encoding_latency_ms": null,
+        "retrieval_latency_ms": 58775.589199969545,
+        "prompt_construction_latency_ms": null,
+        "llm_generation_latency_ms": null,
+        "citation_validation_latency_ms": null,
+        "persistence_latency_ms": null,
+        "total_pipeline_latency_ms": 58801.17059999611
+      },
+      "run_id": "a96bd638-e9b3-45a8-a973-5964e3f716e9",
+      "generation_attempted": false,
+      "generation_completed": false,
+      "valid_citation_occurrences": 0,
+      "invalid_citation_occurrences": 0,
+      "citation_occurrences": 0,
+      "error": null,
+      "persistence_status": "saved"
+    },
+    {
+      "scenario_id": "INC-006",
+      "query": "Two microservices show similar HTTP 5xx symptoms, but I suspect their underlying causes may differ. What evidence should I compare?",
+      "workflow_status": "insufficient_evidence",
+      "correction_count": 2,
+      "retrieval_history": [
+        {
+          "attempt": 1,
+          "query": "Two microservices show similar HTTP 5xx symptoms, but I suspect their underlying causes may differ. What evidence should I compare?\n\nIncident context: service: identity-session-api; component: identity provider dependency; environment: production; symptoms: 5xx",
+          "evidence": [],
+          "used_fallback": false,
+          "status": "failed",
+          "error_message": "Candidate retrieval failed (QdrantConnectionError)."
+        },
+        {
+          "attempt": 2,
+          "query": "Original incident query: Two microservices show similar HTTP 5xx symptoms, but I suspect their underlying causes may differ. What evidence should I compare?\n\nIncident context: service: identity-session-api; component: identity provider dependency; environment: production; symptoms: 5xx\n\nEvidence search focus: evidence directly related to the incident symptoms\n\nRelated search terminology: server error; internal server error; HTTP 5xx",
+          "evidence": [],
+          "used_fallback": true,
+          "status": "failed",
+          "error_message": "Fallback retrieval failed (QdrantConnectionError)."
+        },
+        {
+          "attempt": 3,
+          "query": "Original incident query: Two microservices show similar HTTP 5xx symptoms, but I suspect their underlying causes may differ. What evidence should I compare?\n\nIncident context: service: identity-session-api; component: identity provider dependency; environment: production; symptoms: 5xx\n\nEvidence search focus: evidence directly related to the incident symptoms\n\nRelated search terminology: server error; internal server error; HTTP 5xx",
+          "evidence": [],
+          "used_fallback": true,
+          "status": "failed",
+          "error_message": "Fallback retrieval failed (QdrantConnectionError)."
+        }
+      ],
+      "grading_history": [
+        {
+          "attempt": 1,
+          "grades": [],
+          "overall_classification": "insufficient",
+          "conflicting_evidence_ids": [],
+          "outdated_evidence_ids": [],
+          "status": "empty",
+          "error_message": null
+        },
+        {
+          "attempt": 2,
+          "grades": [],
+          "overall_classification": "insufficient",
+          "conflicting_evidence_ids": [],
+          "outdated_evidence_ids": [],
+          "status": "empty",
+          "error_message": null
+        },
+        {
+          "attempt": 3,
+          "grades": [],
+          "overall_classification": "insufficient",
+          "conflicting_evidence_ids": [],
+          "outdated_evidence_ids": [],
+          "status": "empty",
+          "error_message": null
+        }
+      ],
+      "selected_evidence": [],
+      "citations": [],
+      "citation_validation": null,
+      "evidence_verification": null,
+      "investigation_report": {
+        "status": "insufficient_evidence",
+        "original_incident_query": "Two microservices show similar HTTP 5xx symptoms, but I suspect their underlying causes may differ. What evidence should I compare?",
+        "incident_summary": "Available evidence is insufficient to determine a supported incident explanation.",
+        "observed_facts": [],
+        "root_cause_hypotheses": [],
+        "conflicting_evidence_ids": [],
+        "uncertainty": "No root cause is established from the available evidence.",
+        "diagnostic_steps": [],
+        "evidence_gaps": [
+          "No reranked evidence was available to grade.",
+          "Correction limit (2) reached without sufficient evidence."
+        ],
+        "limitations": [
+          "No causal conclusion or root-cause hypothesis is provided."
+        ],
+        "raw_answer_text": null,
+        "provider": null,
+        "model": null,
+        "finish_reason": null,
+        "citation_validation": null
+      },
+      "generation_result": null,
+      "validation_diagnostics": [],
+      "node_latency_ms": {
+        "context_analyzer": [
+          2.3407000117003918
+        ],
+        "retriever": [
+          7052.531799999997
+        ],
+        "reranker": [
+          1.049600075930357,
+          1.1566999601200223,
+          1.1504999129101634
+        ],
+        "evidence_grader": [
+          1.550499931909144,
+          1.5095999697223306,
+          1.6920000780373812
+        ],
+        "fallback_retriever": [
+          5859.444700065069,
+          5793.076700065285
+        ],
+        "evidence_abstention": [
+          0.9568999521434307
+        ]
+      },
+      "latency": {
+        "embedding_latency_ms": null,
+        "embedding_model_initialization_latency_ms": null,
+        "query_encoding_latency_ms": null,
+        "retrieval_latency_ms": 18705.05320013035,
+        "prompt_construction_latency_ms": null,
+        "llm_generation_latency_ms": null,
+        "citation_validation_latency_ms": null,
+        "persistence_latency_ms": null,
+        "total_pipeline_latency_ms": 18716.606600093655
+      },
+      "run_id": "8781ab91-db71-400d-89d4-056df15d92ab",
+      "generation_attempted": false,
+      "generation_completed": false,
+      "valid_citation_occurrences": 0,
+      "invalid_citation_occurrences": 0,
+      "citation_occurrences": 0,
+      "error": null,
+      "persistence_status": "saved"
+    }
+  ],
+  "metrics": {
+    "completion_rate": 0.0,
+    "abstention_rate": 1.0,
+    "failed_run_count": 0,
+    "mean_correction_count": 2,
+    "maximum_correction_count": 2,
+    "answer_completion_rate": null,
+    "citation_validity_rate": null,
+    "mean_total_latency_ms": 22039.082383348916,
+    "manual_answer_quality_assessed": false,
+    "answer_quality_note": "Automatic workflow metrics do not assess root-cause correctness."
+  }
+}

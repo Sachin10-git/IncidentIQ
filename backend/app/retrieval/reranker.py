@@ -20,6 +20,19 @@ class RerankerError(RuntimeError):
     """Raised when the reranker cannot load or score candidates safely."""
 
 
+def _enforce_model_max_length(model: CrossEncoder) -> CrossEncoder:
+    """Apply the configured sequence cap to newly loaded and cached models."""
+
+    try:
+        if model.max_length != _MAX_CROSS_ENCODER_SEQUENCE_LENGTH:
+            model.max_length = _MAX_CROSS_ENCODER_SEQUENCE_LENGTH
+    except Exception as exc:
+        raise RerankerError("Could not enforce reranker tokenizer maximum length.") from exc
+    if model.max_length != _MAX_CROSS_ENCODER_SEQUENCE_LENGTH:
+        raise RerankerError("Reranker tokenizer maximum length was not applied.")
+    return model
+
+
 def get_reranker_model(
     model_name: str | None = None,
     *,
@@ -34,12 +47,12 @@ def get_reranker_model(
 
     cached = _models.get(selected_name)
     if cached is not None:
-        return cached
+        return _enforce_model_max_length(cached)
 
     with _model_lock:
         cached = _models.get(selected_name)
         if cached is not None:
-            return cached
+            return _enforce_model_max_length(cached)
         try:
             model = CrossEncoder(
                 selected_name,
@@ -50,6 +63,7 @@ def get_reranker_model(
             raise RerankerError(
                 f"Could not load reranker model '{selected_name}'."
             ) from exc
+        model = _enforce_model_max_length(model)
         _models[selected_name] = model
         return model
 

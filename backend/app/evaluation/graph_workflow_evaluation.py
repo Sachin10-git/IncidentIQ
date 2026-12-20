@@ -153,6 +153,9 @@ def _case_record(
         # content. Keep them out of evaluation JSON; sanitized diagnostics remain.
         "generation_result": _jsonable(generation) if workflow_status == "completed" else None,
         "validation_diagnostics": _jsonable(state.get("validation_diagnostics", [])),
+        "generation_error_diagnostics": _jsonable(
+            state.get("generation_error_diagnostics")
+        ),
         "node_latency_ms": node_latencies,
         "latency": latency.model_dump(mode="json"),
         "run_id": str(uuid4()),
@@ -209,6 +212,7 @@ def _case_record(
                     "investigation_report",
                     "node_latency_ms",
                     "validation_diagnostics",
+                    "generation_error_diagnostics",
                 }
             }
             | {"node_latency_ms": node_latencies, "total_pipeline_latency_ms": total_ms},

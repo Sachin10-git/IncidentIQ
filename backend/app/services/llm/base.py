@@ -36,6 +36,10 @@ class LLMAuthenticationError(LLMGenerationError):
 class LLMRateLimitError(LLMGenerationError):
     """Raised when the LLM provider rate limits the request."""
 
+    def __init__(self, message: str, *, diagnostics: dict[str, object] | None = None) -> None:
+        super().__init__(message)
+        self.diagnostics = diagnostics or {}
+
 
 class LLMProviderAPIError(LLMGenerationError):
     """Raised for provider connection, API, or other request failures."""

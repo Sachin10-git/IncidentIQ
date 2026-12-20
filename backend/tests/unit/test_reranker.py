@@ -184,7 +184,7 @@ def test_cached_model_is_loaded_once_per_model_name(monkeypatch) -> None:
     instances = []
 
     def load(model_name, *, device, max_length):
-        model = object()
+        model = SimpleNamespace(max_length=max_length)
         instances.append((model_name, device, max_length, model))
         return model
 
@@ -199,6 +199,41 @@ def test_cached_model_is_loaded_once_per_model_name(monkeypatch) -> None:
     assert instances == [("test/reranker", "cpu", 512, first)]
 
 
+def test_cached_model_with_unset_max_length_is_fixed_before_tokenization(monkeypatch) -> None:
+    tokenizer_calls = []
+
+    class MockTokenizer:
+        def __call__(self, *text_batches, **kwargs):
+            tokenizer_calls.append((text_batches, kwargs))
+            return {}
+
+    cached = reranker.CrossEncoder.__new__(reranker.CrossEncoder)
+    cached.max_length = None
+    cached.tokenizer = MockTokenizer()
+    cached.model = SimpleNamespace(device="cpu")
+    monkeypatch.setattr(reranker, "_models", {"test/reranker": cached})
+    settings = Settings(RERANKER_MODEL="test/reranker")
+
+    returned = reranker.get_reranker_model(settings=settings)
+    query = "incident query " * 100
+    evidence_text = "long evidence " * 400
+    returned.smart_batching_collate_text_only([(query, evidence_text)])
+
+    assert returned is cached
+    assert returned.max_length == 512
+    assert tokenizer_calls == [
+        (
+            ([query.strip()], [evidence_text.strip()]),
+            {
+                "padding": True,
+                "truncation": "longest_first",
+                "return_tensors": "pt",
+                "max_length": 512,
+            },
+        )
+    ]
+
+
 @pytest.mark.parametrize("evidence_text", ["short evidence text", "word " * 700])
 def test_cross_encoder_has_tokenizer_limit_without_mutating_evidence(
     monkeypatch, evidence_text
@@ -206,13 +241,17 @@ def test_cross_encoder_has_tokenizer_limit_without_mutating_evidence(
     captured = {}
 
     class LoadedModel:
+        max_length = None
+
         def predict(self, pairs, *, show_progress_bar):
             captured["pairs"] = pairs
             return [0.8]
 
     def load(model_name, *, device, max_length):
         captured.update(model_name=model_name, device=device, max_length=max_length)
-        return LoadedModel()
+        model = LoadedModel()
+        model.max_length = max_length
+        return model
 
     monkeypatch.setattr(reranker, "_models", {})
     monkeypatch.setattr(reranker, "CrossEncoder", load)

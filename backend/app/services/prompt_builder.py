@@ -111,7 +111,10 @@ def _format_evidence(result: RetrievalResult, evidence_id: str) -> str:
         ("scenario_id", result.scenario_id),
     )
     fields.update({name: value for name, value in optional_fields if value is not None})
-    return f"[{evidence_id}]\n" + json.dumps(fields, ensure_ascii=False, indent=2)
+    # Compact JSON preserves all evidence fields while avoiding indentation tokens.
+    return f"[{evidence_id}]\n" + json.dumps(
+        fields, ensure_ascii=False, separators=(",", ":")
+    )
 
 
 def build_incident_prompt(

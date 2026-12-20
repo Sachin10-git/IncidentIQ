@@ -1,5 +1,6 @@
 """Unit tests for provider-independent incident prompt construction."""
 
+import json
 from datetime import UTC, datetime
 
 import pytest
@@ -94,9 +95,9 @@ def test_stable_evidence_ids_and_original_retrieval_order() -> None:
 
     assert prompt.included_evidence_ids == ["E1", "E2", "E3"]
     assert prompt.excluded_evidence_ids == []
-    first = prompt.user_prompt.index('"rank": 4')
-    second = prompt.user_prompt.index('"rank": 2')
-    third = prompt.user_prompt.index('"rank": 9')
+    first = prompt.user_prompt.index('"rank":4')
+    second = prompt.user_prompt.index('"rank":2')
+    third = prompt.user_prompt.index('"rank":9')
     assert first < second < third
     assert prompt.user_prompt.index("[E1]") < prompt.user_prompt.index("[E2]")
     assert prompt.user_prompt.index("[E2]") < prompt.user_prompt.index("[E3]")
@@ -104,26 +105,28 @@ def test_stable_evidence_ids_and_original_retrieval_order() -> None:
 
 def test_formats_provenance_and_metadata() -> None:
     prompt = build()
+    lines = prompt.user_prompt.splitlines()
+    evidence_marker = lines.index("[E1]")
+    serialized = json.loads(lines[evidence_marker + 1])
 
-    for expected in (
-        '"evidence_id": "E1"',
-        '"rank": 1',
-        '"similarity_score": 0.9',
-        '"point_id": "00000000-0000-0000-0000-000000000001"',
-        '"document_id": "SYN-INC001-REPORT-001"',
-        '"chunk_id": "' + "1" * 64 + '"',
-        '"source_type": "synthetic"',
-        '"source_name": "Synthetic incident"',
-        '"source_url": "https://example.test/source"',
-        '"service": "payments"',
-        '"component": "connection pool"',
-        '"environment": "production"',
-        '"version": "2.1"',
-        '"document_type": "incident_report"',
-        '"scenario_id": "INC-001"',
-        '"evidence_text": "Evidence text for retrieval result 1."',
-    ):
-        assert expected in prompt.user_prompt
+    assert serialized == {
+        "evidence_id": "E1",
+        "rank": 1,
+        "similarity_score": 0.9,
+        "point_id": "00000000-0000-0000-0000-000000000001",
+        "document_id": "SYN-INC001-REPORT-001",
+        "chunk_id": "1" * 64,
+        "source_type": "synthetic",
+        "evidence_text": "Evidence text for retrieval result 1.",
+        "source_name": "Synthetic incident",
+        "source_url": "https://example.test/source",
+        "service": "payments",
+        "component": "connection pool",
+        "environment": "production",
+        "version": "2.1",
+        "document_type": "incident_report",
+        "scenario_id": "INC-001",
+    }
 
 
 def test_missing_optional_metadata_is_not_invented() -> None:
@@ -140,7 +143,7 @@ def test_missing_optional_metadata_is_not_invented() -> None:
         "scenario_id",
     ):
         assert f'"{field}"' not in prompt.user_prompt
-    assert '"source_type": "synthetic"' in prompt.user_prompt
+    assert '"source_type":"synthetic"' in prompt.user_prompt
 
 
 def test_preserves_original_query_exactly() -> None:

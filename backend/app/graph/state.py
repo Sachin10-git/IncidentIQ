@@ -117,6 +117,7 @@ class IncidentWorkflowState(TypedDict, total=False):
     error_category: ErrorCategory | None
     error_message: str | None
     validation_diagnostics: list[dict[str, str]]
+    generation_error_diagnostics: dict[str, object] | None
 
 
 def create_initial_workflow_state(
@@ -177,4 +178,5 @@ def create_initial_workflow_state(
         error_category=None,
         error_message=None,
         validation_diagnostics=[],
+        generation_error_diagnostics=None,
     )

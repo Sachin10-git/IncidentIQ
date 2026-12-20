@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     GROQ_API_KEY: SecretStr | None = None
     GROQ_MODEL: str = "openai/gpt-oss-120b"
     LLM_REQUEST_TIMEOUT: float = Field(default=30.0, gt=0)
+    GROQ_MAX_ATTEMPTS: int = Field(default=2, ge=1, le=3)
+    GROQ_RETRY_BASE_DELAY_SECONDS: float = Field(default=1.0, ge=0, le=30)
+    GROQ_RETRY_MAX_DELAY_SECONDS: float = Field(default=8.0, ge=0, le=60)
+    GROQ_REQUEST_MIN_INTERVAL_SECONDS: float = Field(default=60.0, ge=0, le=3600)
 
     model_config = SettingsConfigDict(
         env_file=PROJECT_ROOT / ".env",
