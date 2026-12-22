@@ -73,6 +73,9 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   }
 
   if (!response.ok) {
+    if (response.status >= 500) {
+      throw new DashboardApiError("IncidentIQ could not complete the request. Try again later.");
+    }
     const detail =
       typeof payload === "object" &&
       payload !== null &&

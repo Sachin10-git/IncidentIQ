@@ -227,6 +227,7 @@ def _record_updates(
             "retrieval_history": _jsonable(state.get("retrieval_history", [])),
             "grading_history": _jsonable(state.get("grading_history", [])),
             "selected_evidence": _jsonable(selected),
+            "evidence_correlation": _jsonable(state.get("evidence_correlation")),
             "citations": _jsonable(citations),
             "evidence_verification": _jsonable(state.get("evidence_verification")),
             "investigation_report": _jsonable(report)

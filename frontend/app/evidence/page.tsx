@@ -1,12 +1,7 @@
-import { FeaturePlaceholder } from "@/components/shell/feature-placeholder";
+import { EvidenceExplorer } from "./explorer";
 
-export const metadata = { title: "Evidence" };
+export const metadata = { title: "Evidence Explorer" };
 
 export default function EvidencePage() {
-  return (
-    <FeaturePlaceholder
-      title="Evidence"
-      description="Browse indexed source metadata and provenance from the IncidentIQ knowledge base."
-    />
-  );
+  return <EvidenceExplorer />;
 }

@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-const allowedResources = new Set(["incidents", "metrics"]);
+const allowedResources = new Set(["incidents", "metrics", "documents", "evaluations"]);
 
 function errorResponse(status: number, detail: string) {
   return NextResponse.json({ detail }, { status, headers: { "Cache-Control": "no-store" } });
@@ -10,8 +10,16 @@ function errorResponse(status: number, detail: string) {
 
 async function forward(request: NextRequest, context: { params: { path: string[] } }) {
   const resource = context.params.path.join("/");
+  const isDocumentDetail = resource === "documents/chunks";
+  const isEvaluationDetail = /^evaluations\/[a-z0-9_-]+$/.test(resource);
+  const isIncidentDetail = /^incidents\/[^/]+$/.test(resource);
   const isIncidentEvents = /^incidents\/[^/]+\/events$/.test(resource);
-  const isAllowed = allowedResources.has(resource) || isIncidentEvents;
+  const isAllowed =
+    allowedResources.has(resource) ||
+    isDocumentDetail ||
+    isEvaluationDetail ||
+    isIncidentDetail ||
+    isIncidentEvents;
   if (!isAllowed || (request.method === "POST" && resource !== "incidents")) {
     return errorResponse(404, "API resource not found.");
   }

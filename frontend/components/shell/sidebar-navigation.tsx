@@ -78,7 +78,7 @@ export function SidebarNavigation() {
         aria-expanded={mobileOpen}
         aria-controls="incidentiq-primary-navigation"
         onClick={() => setMobileOpen((open) => !open)}
-        className="iiq-interactive absolute left-3 top-3 z-30 inline-flex h-10 w-10 items-center justify-center rounded border border-border bg-surface text-ink hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal lg:hidden"
+        className="iiq-interactive absolute left-3 top-3 z-30 inline-flex h-11 w-11 items-center justify-center rounded border border-border bg-surface text-ink hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal lg:hidden"
       >
         <ShellIcon name={mobileOpen ? "close" : "menu"} />
       </button>
@@ -124,7 +124,7 @@ export function SidebarNavigation() {
           type="button"
           aria-label="Close navigation menu"
           onClick={closeMobileNavigation}
-          className="iiq-interactive absolute right-3 top-5 inline-flex h-9 w-9 items-center justify-center rounded text-muted hover:bg-canvas hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal lg:hidden"
+          className="iiq-interactive absolute right-3 top-4 inline-flex h-11 w-11 items-center justify-center rounded text-muted hover:bg-canvas hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal lg:hidden"
         >
           <ShellIcon name="close" className="h-4 w-4" />
         </button>

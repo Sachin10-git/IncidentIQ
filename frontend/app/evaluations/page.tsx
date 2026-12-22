@@ -1,12 +1,7 @@
-import { FeaturePlaceholder } from "@/components/shell/feature-placeholder";
+import { EvaluationDashboard } from "./dashboard";
 
-export const metadata = { title: "Evaluation" };
+export const metadata = { title: "Evaluation Dashboard" };
 
-export default function EvaluationPage() {
-  return (
-    <FeaturePlaceholder
-      title="Evaluation"
-      description="Measured retrieval and investigation evaluation reports will be presented here when an API is available."
-    />
-  );
+export default function EvaluationsPage() {
+  return <EvaluationDashboard />;
 }

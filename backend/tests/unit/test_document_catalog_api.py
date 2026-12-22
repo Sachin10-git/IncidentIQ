@@ -46,8 +46,11 @@ class FakeQdrantClient:
         )
         records = self.points
         if scroll_filter is not None:
-            expected = scroll_filter.must[0].match.value
-            records = [item for item in records if item.payload["source_type"] == expected]
+            condition = scroll_filter.must[0]
+            expected = condition.match.value
+            records = [
+                item for item in records if item.payload.get(condition.key) == expected
+            ]
         start = int(offset or 0)
         batch = records[start : start + 2]
         next_offset = start + 2 if start + 2 < len(records) else None
@@ -156,3 +159,87 @@ def test_qdrant_failure_returns_safe_unavailable_response(api_client):
     assert response.status_code == 503
     assert response.json()["detail"] == "Document catalog is currently unavailable."
     assert "private endpoint details" not in response.text
+
+
+def test_document_search_matches_id_or_title_before_pagination(api_client):
+    fake = catalog_fixture()
+    app.dependency_overrides[get_document_catalog_client] = lambda: fake
+
+    response = api_client.get("/api/documents?search=payment&page_size=1")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [item["document_id"] for item in body["documents"]] == ["doc-a"]
+    assert body["total_count"] == 1
+    assert body["total_pages"] == 1
+
+
+def test_document_detail_returns_ordered_paginated_chunks_without_raw_payload(api_client):
+    points = [
+        point(
+            "github_issue:kubernetes/kubernetes:144876",
+            "synthetic",
+            title="Pool incident",
+            chunk_id="chunk-b",
+            chunk_index=1,
+            chunk_count=2,
+            section_title="Resolution",
+            source_url="javascript:alert(1)",
+            version="3.2.1",
+            collected_at="2026-01-02T00:00:00Z",
+        ),
+        point(
+            "github_issue:kubernetes/kubernetes:144876",
+            "synthetic",
+            title="Pool incident",
+            chunk_id="chunk-a",
+            chunk_index=0,
+            chunk_count=2,
+            section_title="Symptoms",
+            source_url="https://example.test/original",
+            version="3.2.1",
+            incident_start="2026-01-01T00:00:00Z",
+        ),
+    ]
+    fake = FakeQdrantClient(points)
+    app.dependency_overrides[get_document_catalog_client] = lambda: fake
+
+    document_id = "github_issue:kubernetes/kubernetes:144876"
+    encoded_id = "github_issue%3Akubernetes%2Fkubernetes%3A144876"
+    first = api_client.get(f"/api/documents/chunks?document_id={encoded_id}&page=1&page_size=1")
+    second = api_client.get(f"/api/documents/chunks?document_id={encoded_id}&page=2&page_size=1")
+
+    assert first.status_code == second.status_code == 200
+    first_body = first.json()
+    assert first_body["document"]["document_id"] == document_id
+    assert first_body["document"]["title"] == "Pool incident"
+    assert first_body["chunks"][0]["chunk_id"] == "chunk-a"
+    assert first_body["chunks"][0]["section_title"] == "Symptoms"
+    assert first_body["chunks"][0]["incident_start"] == "2026-01-01T00:00:00Z"
+    assert first_body["total_chunks"] == 2
+    assert first_body["total_pages"] == 2
+    assert second.json()["chunks"][0]["chunk_id"] == "chunk-b"
+    assert second.json()["chunks"][0]["source_url"] is None
+    assert "vector" not in first.text and "source_metadata" not in first.text
+    assert all(call["with_vectors"] is False for call in fake.calls)
+    assert "text" in fake.calls[0]["with_payload"]
+
+
+def test_missing_document_detail_returns_404(api_client):
+    fake = FakeQdrantClient([])
+    app.dependency_overrides[get_document_catalog_client] = lambda: fake
+
+    response = api_client.get("/api/documents/chunks?document_id=not-indexed")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Document was not found in the knowledge base."
+
+
+def test_blank_document_search_is_rejected_without_qdrant_call(api_client):
+    fake = catalog_fixture()
+    app.dependency_overrides[get_document_catalog_client] = lambda: fake
+
+    response = api_client.get("/api/documents?search=%20%20")
+
+    assert response.status_code == 422
+    assert fake.calls == []

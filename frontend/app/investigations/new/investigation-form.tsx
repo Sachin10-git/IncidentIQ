@@ -99,6 +99,18 @@ function apiFieldName(field: FieldName) {
   return names[field];
 }
 
+const fieldIds: Record<FieldName, string> = {
+  title: "incident-title",
+  description: "incident-description",
+  severity: "incident-severity",
+  affectedService: "affected-service",
+  environment: "incident-environment",
+  applicationVersion: "application-version",
+  errorLogs: "error-logs",
+  deploymentContext: "deployment-context",
+  additionalInvestigationContext: "additional-investigation-context",
+};
+
 function validateValues(values: FormValues): Partial<Record<FieldName, string>> {
   const errors: Partial<Record<FieldName, string>> = {};
   const required: Array<[FieldName, string, string]> = [
@@ -174,7 +186,7 @@ function ProgressView({
   const runId = [...events].reverse().find((entry) => entry.event.run_id)?.event.run_id;
 
   return (
-    <section aria-labelledby="investigation-progress-title" className="max-w-4xl">
+    <main aria-labelledby="investigation-progress-title" className="max-w-4xl">
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
         <div>
           <p className="text-label font-semibold uppercase tracking-[0.1em] text-signal-hover">
@@ -298,7 +310,7 @@ function ProgressView({
           Return to incident dashboard
         </Link>
       </div>
-    </section>
+    </main>
   );
 }
 
@@ -336,7 +348,13 @@ export function InvestigationForm() {
     const errors = validateValues(values);
     setFieldErrors(errors);
     setFormError(null);
-    if (Object.keys(errors).length) return;
+    const firstInvalidField = (Object.keys(errors) as FieldName[])[0];
+    if (firstInvalidField) {
+      requestAnimationFrame(() => {
+        document.getElementById(fieldIds[firstInvalidField])?.focus();
+      });
+      return;
+    }
 
     const contextEntries: Array<[string, string]> = [
       ["application_version", values.applicationVersion],
@@ -480,7 +498,7 @@ export function InvestigationForm() {
   const controlsDisabled = flowStatus === "submitting" || submissionUncertain;
 
   return (
-    <div className="max-w-4xl">
+    <main className="max-w-4xl">
       <div className="mb-7 border-b border-border pb-5">
         <p className="text-label font-semibold uppercase tracking-[0.1em] text-signal-hover">
           Incident intake
@@ -642,6 +660,6 @@ export function InvestigationForm() {
           </div>
         </fieldset>
       </form>
-    </div>
+    </main>
   );
 }

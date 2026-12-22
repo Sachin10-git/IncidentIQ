@@ -9,6 +9,7 @@ from app.api.v1.incidents import (
 from app.db.sqlite import SQLiteDatabase
 from app.main import app
 from app.retrieval.retrieval_verifier import RetrievalResult
+from app.schemas.evidence_correlation import EvidenceCorrelationResult
 from app.schemas.incident import IncidentSubmissionRequest, IncidentSubmissionResponse
 from app.schemas.investigation_report import InvestigationReport
 from app.services.incident_investigation import _incident_graph_input
@@ -118,6 +119,7 @@ class SuccessfulGraph:
             "correction_count": 0,
             "retrieval_history": [],
             "grading_history": [],
+            "evidence_correlation": EvidenceCorrelationResult(original_incident_query="query"),
         }
 
 
@@ -157,6 +159,10 @@ def test_investigate_executes_graph_maps_context_and_persists_association(api_co
     assert stored_run.status == "completed"
     assert stored_run.retrieved_evidence[0].chunk_id == "chunk-1"
     assert stored_run.workflow_metadata["workflow_status"] == "completed"
+    assert (
+        stored_run.workflow_metadata["evidence_correlation"]["original_incident_query"]
+        == "query"
+    )
     assert incidents.get(incident.incident_id).status == "completed"
 
 

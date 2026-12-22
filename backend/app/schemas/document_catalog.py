@@ -38,3 +38,38 @@ class KnowledgeDocumentsPage(BaseModel):
     page_size: int = Field(ge=1)
     total_count: int = Field(ge=0)
     total_pages: int = Field(ge=0)
+
+
+class KnowledgeDocumentChunk(BaseModel):
+    """Safe extracted text and indexed metadata for one document chunk."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    chunk_id: str = Field(min_length=1)
+    chunk_index: int = Field(ge=0)
+    chunk_count: int = Field(ge=1)
+    section_title: str | None = None
+    text: str = Field(min_length=1)
+    source_url: str | None = None
+    service: str | None = None
+    component: str | None = None
+    environment: str | None = None
+    version: str | None = None
+    created_at: datetime | None = None
+    collected_at: datetime | None = None
+    updated_at: datetime | None = None
+    incident_start: datetime | None = None
+    incident_end: datetime | None = None
+
+
+class KnowledgeDocumentDetails(BaseModel):
+    """Document metadata plus one deterministic page of extracted chunks."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    document: KnowledgeDocumentMetadata
+    chunks: list[KnowledgeDocumentChunk]
+    page: int = Field(ge=1)
+    page_size: int = Field(ge=1)
+    total_chunks: int = Field(ge=0)
+    total_pages: int = Field(ge=0)

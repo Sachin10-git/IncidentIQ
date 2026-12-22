@@ -74,12 +74,33 @@ function readDetail(payload: unknown): { message: string; fieldErrors: Record<st
 }
 
 async function parseError(response: Response): Promise<IncidentApiError> {
+  if (response.status >= 500) {
+    return new IncidentApiError(
+      "IncidentIQ could not complete the request. Try again later.",
+      response.status,
+    );
+  }
   try {
     const result = readDetail(await response.json());
     return new IncidentApiError(result.message, response.status, result.fieldErrors);
   } catch {
     return new IncidentApiError("IncidentIQ API returned an unreadable response.", response.status);
   }
+}
+
+function isCreatedIncident(value: unknown): value is CreatedIncident {
+  if (typeof value !== "object" || value === null) return false;
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record.incident_id === "string" && record.incident_id.length > 0 &&
+    typeof record.title === "string" &&
+    typeof record.description === "string" &&
+    ["low", "medium", "high", "critical"].includes(String(record.severity)) &&
+    typeof record.created_at === "string" &&
+    ["submitted", "investigating", "completed", "insufficient_evidence", "failed"].includes(
+      String(record.status),
+    )
+  );
 }
 
 export async function submitIncident(
@@ -102,14 +123,22 @@ export async function submitIncident(
     );
   }
   if (!response.ok) throw await parseError(response);
+  let result: unknown;
   try {
-    return (await response.json()) as CreatedIncident;
+    result = await response.json();
   } catch {
     throw new IncidentApiError(
       "The incident may have been created, but its response could not be read. Check the incident dashboard before submitting again.",
       response.status,
     );
   }
+  if (!isCreatedIncident(result)) {
+    throw new IncidentApiError(
+      "The incident may have been created, but its response was incomplete. Check the dashboard before submitting again.",
+      response.status,
+    );
+  }
+  return result;
 }
 
 function parseProgressFrame(frame: SseFrame): InvestigationProgressEvent {

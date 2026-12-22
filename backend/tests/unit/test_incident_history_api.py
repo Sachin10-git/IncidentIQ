@@ -7,7 +7,11 @@ from app.api.v1.incidents import get_incident_repository, get_investigation_run_
 from app.db.sqlite import SQLiteDatabase
 from app.main import app
 from app.schemas.incident import IncidentSubmissionRequest
-from app.schemas.investigation import InvestigationRunRecord, StageLatencies
+from app.schemas.investigation import (
+    InvestigationEvidenceRecord,
+    InvestigationRunRecord,
+    StageLatencies,
+)
 from app.services.incidents import IncidentRepository
 from app.services.investigation_runs import InvestigationRunRepository
 from fastapi.testclient import TestClient
@@ -152,3 +156,138 @@ def test_missing_incident_returns_404(history_context):
     response = client.get("/api/incidents/not-present")
     assert response.status_code == 404
     assert response.json()["detail"] == "Incident was not found."
+
+
+def test_workspace_projects_persisted_evidence_history_and_verification_safely(history_context):
+    client, incidents, runs = history_context
+    incident = create_incident(incidents)
+    evidence = {
+        "rank": 1,
+        "score": 0.82,
+        "point_id": "point-1",
+        "chunk_id": "chunk-1",
+        "document_id": "doc-1",
+        "source_type": "synthetic_incident",
+        "source_name": "Database incident",
+        "source_url": "https://example.test/evidence",
+        "service": "orders-api",
+        "component": "database connection pool",
+        "environment": "production",
+        "text": "Connection pool is exhausted after the release.",
+        "version": "2.4.0",
+        "document_type": "incident_report",
+        "scenario_id": "INC-002",
+        "reranker_score": 0.91,
+        "reranked_rank": 1,
+        # Raw Qdrant payload must never be included in the public projection.
+        "payload": {"private_internal": "not for API clients"},
+    }
+    add_run(
+        runs,
+        incident.incident_id,
+        "run-workspace",
+        datetime(2026, 1, 1, tzinfo=UTC),
+        metadata={
+            "workflow_status": "completed",
+            "correction_count": 1,
+            "selected_evidence": [evidence],
+            "retrieval_history": [
+                {
+                    "attempt": 1,
+                    "query": "original incident query",
+                    "evidence": [evidence],
+                    "used_fallback": False,
+                    "status": "succeeded",
+                    "error_message": None,
+                },
+                {
+                    "attempt": 2,
+                    "query": "refined connection pool query",
+                    "evidence": [evidence],
+                    "used_fallback": True,
+                    "status": "succeeded",
+                    "error_message": None,
+                },
+            ],
+            "grading_history": [
+                {
+                    "attempt": 1,
+                    "grades": [],
+                    "overall_classification": "sufficient",
+                    "conflicting_evidence_ids": [],
+                    "outdated_evidence_ids": [],
+                    "status": "succeeded",
+                    "error_message": None,
+                }
+            ],
+            "evidence_correlation": {
+                "correlations": [
+                    {
+                        "kind": "shared_service",
+                        "value": "orders-api",
+                        "evidence_ids": ["chunk-1", "chunk-2"],
+                        "source_categories": ["historical_incident"],
+                        "explanation": "Shared service metadata; not a causal finding.",
+                        "causal_relationship_established": False,
+                    }
+                ],
+                "supporting_evidence": [{"evidence_id": "chunk-1"}],
+                "conflicting_evidence": [],
+                "outdated_evidence": [],
+                "investigation_gaps": ["No deployment record was retrieved."],
+            },
+            "evidence_verification": {
+                "original_report_text": "PRIVATE ORIGINAL MODEL TEXT",
+                "claims": [],
+                "unsupported_hypothesis_ids": [],
+                "citation_issues": [],
+                "summary": {
+                    "status": "verified",
+                    "total_claims": 0,
+                    "supported_claims": 0,
+                    "partially_supported_claims": 0,
+                    "unsupported_claims": 0,
+                    "contradicted_claims": 0,
+                    "citation_issue_count": 0,
+                    "message": "No verifiable claims were produced.",
+                },
+            },
+        },
+    )
+    runs.update_run(
+        "run-workspace",
+        retrieved_evidence=[
+            InvestigationEvidenceRecord(
+                evidence_id="E1",
+                rank=1,
+                chunk_id="chunk-1",
+                document_id="doc-1",
+                similarity_score=0.82,
+                source_type="synthetic_incident",
+                source_name="Database incident",
+                source_url="https://example.test/evidence",
+                service="orders-api",
+                component="database connection pool",
+                environment="production",
+                version="2.4.0",
+                document_type="incident_report",
+                scenario_id="INC-002",
+            )
+        ],
+    )
+
+    response = client.get(f"/api/incidents/{incident.incident_id}")
+
+    assert response.status_code == 200
+    entry = response.json()["investigation_history"][0]
+    assert entry["correction_count"] == 1
+    assert entry["retrieved_evidence"][0]["evidence_id"] == "E1"
+    assert entry["retrieved_evidence"][0]["qdrant_score"] == 0.82
+    assert entry["retrieved_evidence"][0]["reranker_score"] == 0.91
+    assert entry["retrieval_history"][1]["query"] == "refined connection pool query"
+    assert entry["retrieval_history"][1]["used_fallback"] is True
+    assert entry["correlation"]["correlations"][0]["kind"] == "shared_service"
+    assert entry["verification"]["summary"]["status"] == "verified"
+    assert "PRIVATE ORIGINAL MODEL TEXT" not in response.text
+    assert "private_internal" not in response.text
+    assert "payload" not in entry["retrieved_evidence"][0]

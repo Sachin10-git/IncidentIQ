@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   Button,
   EmptyState,
@@ -323,7 +324,13 @@ function IncidentTable({ data }: { data: IncidentListResponse }) {
           {data.items.map((incident) => (
             <tr key={incident.incident_id} className="align-middle hover:bg-canvas">
               <th scope="row" className="max-w-64 px-4 py-3.5 font-semibold text-ink">
-                <span className="block truncate" title={incident.title}>{incident.title}</span>
+                <Link
+                  href={`/incidents/${encodeURIComponent(incident.incident_id)}`}
+                  className="block truncate underline-offset-4 hover:text-signal-hover hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal"
+                  title={`Open investigation workspace for ${incident.title}`}
+                >
+                  {incident.title}
+                </Link>
                 <span className="mt-1 block truncate font-mono text-label font-normal text-muted">
                   {incident.incident_id}
                 </span>

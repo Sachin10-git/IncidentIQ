@@ -47,13 +47,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           <ApiHealthIndicator />
         </header>
 
-        <main
+        <div
           id="main-content"
           tabIndex={-1}
           className="mx-auto w-full max-w-content flex-1 px-4 py-6 outline-none sm:px-6 sm:py-8 lg:px-8"
         >
           {children}
-        </main>
+        </div>
         <footer className="border-t border-border px-4 py-3 text-label text-muted sm:px-6 lg:px-8">
           <span>IncidentIQ</span>
           <span aria-hidden="true" className="px-2">·</span>
