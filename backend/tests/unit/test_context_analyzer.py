@@ -53,6 +53,32 @@ def test_preserves_compound_service_name_before_api_suffix() -> None:
     assert result.service == "billing payment API"
 
 
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("Component: database connection pool", "database connection pool"),
+        ("Component: connection pool", "connection pool"),
+        ("Component: PostgreSQL connection pool", "PostgreSQL connection pool"),
+        (
+            "Component: database connection pool. The database connection pool is saturated.",
+            "database connection pool",
+        ),
+    ],
+)
+def test_component_extraction_prefers_longest_overlapping_phrase(
+    query: str, expected: str
+) -> None:
+    assert analyze_incident_context(query).component == expected
+
+
+def test_distinct_component_mentions_remain_ambiguous() -> None:
+    result = analyze_incident_context(
+        "Component: database connection pool and API gateway both show errors."
+    )
+
+    assert result.component is None
+
+
 def test_descriptive_service_quality_phrase_is_not_extracted_as_service() -> None:
     result = analyze_incident_context("The incomplete or incorrect service caused errors.")
 

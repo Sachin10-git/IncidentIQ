@@ -1,6 +1,8 @@
 """Mocked unit tests for Qdrant chunk ingestion."""
 
+import json
 from datetime import datetime
+from pathlib import Path
 from types import SimpleNamespace
 from uuid import UUID
 
@@ -10,7 +12,9 @@ from app.ingestion.qdrant_ingester import (
     build_qdrant_point,
     chunk_payload,
     ingest_chunks,
+    ingest_curated_manifest,
     split_batches,
+    validate_collection_configuration,
 )
 from app.schemas.chunk import DocumentChunk
 from qdrant_client.models import Distance, UpdateStatus, VectorParams
@@ -274,3 +278,126 @@ def test_no_ground_truth_in_payload() -> None:
     serialized = str(payload).lower()
     assert "ground_truth" not in serialized
     assert "actual_root_cause" not in serialized
+
+
+class CollectionAwareMockQdrantClient:
+    def __init__(self) -> None:
+        self.collections = {"incidentiq_knowledge"}
+        self.create_calls: list[str] = []
+        self.points: dict[str, dict[str, object]] = {}
+        self.info = MockCollectionInfo()
+
+    def collection_exists(self, collection_name: str) -> bool:
+        return collection_name in self.collections
+
+    def create_collection(self, *, collection_name: str, vectors_config: object) -> bool:
+        self.create_calls.append(collection_name)
+        self.collections.add(collection_name)
+        return True
+
+    def get_collection(self, collection_name: str):
+        assert collection_name in self.collections
+        return self.info
+
+    def count(self, *, collection_name: str, exact: bool):
+        assert exact is True
+        return SimpleNamespace(count=len(self.points.get(collection_name, {})))
+
+    def upsert(self, *, collection_name: str, points: list[object], wait: bool):
+        assert wait is True
+        selected = self.points.setdefault(collection_name, {})
+        for point in points:
+            selected[str(point.id)] = point
+        return SimpleNamespace(status=UpdateStatus.COMPLETED)
+
+
+def test_collection_validation_creates_the_requested_collection() -> None:
+    client = CollectionAwareMockQdrantClient()
+
+    validate_collection_configuration(client, "incidentiq_kafka_staging")
+
+    assert client.create_calls == ["incidentiq_kafka_staging"]
+    assert "incidentiq_knowledge" not in client.create_calls
+
+
+class WordTokenizer:
+    def __call__(self, text: str, **kwargs: object) -> dict[str, list[int]]:
+        return {"input_ids": list(range(max(1, len(text.split()))))}
+
+
+def write_technical_manifest(path: Path, *, extra: bool = False) -> None:
+    document: dict[str, object] = {
+        "source_record_id": "consumer-configs-4.2",
+        "publisher": "Apache Kafka",
+        "source_url": "https://kafka.apache.org/42/configuration/consumer-configs/",
+        "title": "Consumer Configs",
+        "text": "Consumer group offsets can be committed automatically or manually.",
+        "component": "message queue consumer",
+        "keywords": ["consumer group", "offset commit"],
+    }
+    if extra:
+        document["ground_truth"] = {"root_cause": "must not be accepted"}
+    path.write_text(json.dumps({"documents": [document]}), encoding="utf-8")
+
+
+def test_curated_manifest_ingestion_targets_only_named_collection_and_is_idempotent(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manifest = tmp_path / "manifest.json"
+    write_technical_manifest(manifest)
+    client = CollectionAwareMockQdrantClient()
+    monkeypatch.setattr("app.ingestion.chunker.get_chunk_tokenizer", lambda *_: WordTokenizer())
+    monkeypatch.setattr(
+        "app.ingestion.qdrant_ingester.generate_embeddings_batch",
+        lambda texts, batch_size: [[0.1] * 384 for _ in texts],
+    )
+
+    first = ingest_curated_manifest(
+        client,
+        manifest,
+        collection_name="incidentiq_kafka_staging",
+    )
+    second = ingest_curated_manifest(
+        client,
+        manifest,
+        collection_name="incidentiq_kafka_staging",
+    )
+
+    assert first.total_documents == first.total_chunks == first.total_points_upserted == 1
+    assert (first.point_count_before, first.point_count_after) == (0, 1)
+    assert (second.point_count_before, second.point_count_after) == (1, 1)
+    assert len(client.points["incidentiq_kafka_staging"]) == 1
+    assert "incidentiq_knowledge" not in client.points
+
+
+def test_invalid_curated_manifest_is_rejected_before_collection_changes(
+    tmp_path: Path,
+) -> None:
+    manifest = tmp_path / "invalid.json"
+    write_technical_manifest(manifest, extra=True)
+    client = CollectionAwareMockQdrantClient()
+
+    with pytest.raises(QdrantIngestionError, match="validation"):
+        ingest_curated_manifest(
+            client,
+            manifest,
+            collection_name="incidentiq_kafka_staging",
+        )
+
+    assert client.create_calls == []
+    assert client.points == {}
+
+
+def test_curated_manifest_requires_explicit_collection(
+    tmp_path: Path,
+) -> None:
+    manifest = tmp_path / "manifest.json"
+    write_technical_manifest(manifest)
+
+    with pytest.raises(QdrantIngestionError, match="explicit"):
+        ingest_curated_manifest(
+            CollectionAwareMockQdrantClient(),
+            manifest,
+            collection_name=" ",
+        )

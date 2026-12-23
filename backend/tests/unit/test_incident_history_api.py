@@ -199,6 +199,13 @@ def test_workspace_projects_persisted_evidence_history_and_verification_safely(h
                     "used_fallback": False,
                     "status": "succeeded",
                     "error_message": None,
+                    "service_pass_ran": True,
+                    "service_pass_candidate_count": 1,
+                    "component_pass_ran": True,
+                    "component_pass_candidate_count": 3,
+                    "global_fallback_pass_ran": True,
+                    "global_fallback_candidate_count": 8,
+                    "unique_merged_candidate_count": 10,
                 },
                 {
                     "attempt": 2,
@@ -286,6 +293,13 @@ def test_workspace_projects_persisted_evidence_history_and_verification_safely(h
     assert entry["retrieved_evidence"][0]["reranker_score"] == 0.91
     assert entry["retrieval_history"][1]["query"] == "refined connection pool query"
     assert entry["retrieval_history"][1]["used_fallback"] is True
+    assert entry["retrieval_history"][0]["service_pass_candidate_count"] == 1
+    assert entry["retrieval_history"][0]["component_pass_candidate_count"] == 3
+    assert entry["retrieval_history"][0]["global_fallback_candidate_count"] == 8
+    assert entry["retrieval_history"][0]["unique_merged_candidate_count"] == 10
+    # The second attempt uses the older persisted shape and remains readable.
+    assert entry["retrieval_history"][1]["service_pass_candidate_count"] is None
+    assert entry["retrieval_history"][1]["component_pass_ran"] is None
     assert entry["correlation"]["correlations"][0]["kind"] == "shared_service"
     assert entry["verification"]["summary"]["status"] == "verified"
     assert "PRIVATE ORIGINAL MODEL TEXT" not in response.text

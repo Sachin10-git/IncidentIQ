@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 import {
   Button,
   EmptyState,
@@ -19,6 +20,13 @@ import {
   type EvaluationReportDetail,
   type EvaluationRunSummary,
 } from "@/lib/api/evaluations";
+import { resolveEvaluationDashboardReports } from "@/lib/evaluation-dashboard-selection";
+import {
+  createEvaluationScrollLock,
+  evaluationReportDialogReducer,
+  handleEvaluationDialogKey,
+  triggerEvaluationPrint,
+} from "@/lib/evaluation-report-dialog";
 
 function formatPercent(value: number | null) {
   return value === null || !Number.isFinite(value) ? "Not evaluated" : `${(value * 100).toFixed(1)}%`;
@@ -98,7 +106,7 @@ function RunHistory({
 }: {
   runs: EvaluationRunSummary[];
   selected: string;
-  onSelect: (runId: string) => void;
+  onSelect: (runId: string, trigger: HTMLElement) => void;
 }) {
   return (
     <ol className="divide-y divide-border border-y border-border">
@@ -107,7 +115,7 @@ function RunHistory({
           <button
             type="button"
             aria-pressed={run.run_id === selected}
-            onClick={() => onSelect(run.run_id)}
+            onClick={(event) => onSelect(run.run_id, event.currentTarget)}
             className={`iiq-interactive w-full px-3 py-3 text-left hover:bg-canvas focus-visible:relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-signal ${run.run_id === selected ? "bg-signal-subtle" : ""}`}
           >
             <span className="flex flex-wrap items-center justify-between gap-2">
@@ -237,6 +245,9 @@ function ScenarioTable({ report }: { report: EvaluationReportDetail }) {
 export function EvaluationDashboard() {
   const [runs, setRuns] = useState<EvaluationRunSummary[]>([]);
   const [selectedRunId, setSelectedRunId] = useState("");
+  const [reportOpen, dispatchDialog] = useReducer(evaluationReportDialogReducer, false);
+  const reportDialogRef = useRef<HTMLDivElement>(null);
+  const reportTriggerRef = useRef<HTMLElement | null>(null);
   const [selectedReport, setSelectedReport] = useState<EvaluationReportDetail | null>(null);
   const [baselineReport, setBaselineReport] = useState<EvaluationReportDetail | null>(null);
   const [listLoading, setListLoading] = useState(true);
@@ -255,10 +266,9 @@ export function EvaluationDashboard() {
       .then(({ runs: available }) => {
         if (controller.signal.aborted) return;
         setRuns(available);
-        setSelectedRunId((current) => {
-          if (current && available.some((run) => run.run_id === current)) return current;
-          return available.find((run) => run.phase === "phase4_corrective_graph")?.run_id ?? available[0]?.run_id ?? "";
-        });
+        setSelectedRunId((current) => current && available.some((run) => run.run_id === current)
+          ? current
+          : available.find((run) => run.phase === "phase4_corrective_graph")?.run_id ?? available[0]?.run_id ?? "");
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) setListError(error instanceof Error ? error.message : "Evaluation report storage is unavailable.");
@@ -304,14 +314,67 @@ export function EvaluationDashboard() {
     return () => controller.abort();
   }, [baselineId, retry]);
 
+  useEffect(() => {
+    if (!reportOpen) return;
+    const dialog = reportDialogRef.current;
+    const appShell = document.getElementById("incidentiq-app-shell");
+    if (!dialog || !appShell) return;
+    const restorePage = createEvaluationScrollLock({
+      rootStyle: document.documentElement.style,
+      bodyStyle: document.body.style,
+      appShell,
+      scrollbarWidth: window.innerWidth - document.documentElement.clientWidth,
+      currentBodyPaddingRight: Number.parseFloat(getComputedStyle(document.body).paddingRight) || 0,
+      scrollY: window.scrollY,
+      restoreScroll: (scrollY) => window.scrollTo(window.scrollX, scrollY),
+    });
+    dialog.querySelector<HTMLButtonElement>("[data-dialog-close]")?.focus();
+
+    return () => {
+      restorePage();
+      reportTriggerRef.current?.focus();
+    };
+  }, [reportOpen]);
+
   const selectedRun = runs.find((run) => run.run_id === selectedRunId) ?? null;
-  const correctiveReport = selectedRun?.phase === "phase4_corrective_graph" ? selectedReport : null;
-  const compareReady = baselineReport && correctiveReport;
+  const resolvedReports = resolveEvaluationDashboardReports(
+    selectedRunId,
+    selectedReport,
+    baselineId,
+    baselineReport,
+  );
+  const currentReport = resolvedReports.selected;
+  const currentBaseline = resolvedReports.baseline;
+  const comparison = resolvedReports.comparison;
   const summaryText = useMemo(() => {
-    if (!selectedReport) return null;
-    const metrics = selectedReport.metrics;
+    if (!currentReport) return null;
+    const metrics = currentReport.metrics;
     return `${metrics.scenario_count} scenarios · ${metrics.successful_scenario_count} completed · ${metrics.failed_scenario_count} failed · ${metrics.abstention_count} abstained`;
-  }, [selectedReport]);
+  }, [currentReport]);
+
+  function openSelectedReport(runId: string, trigger: HTMLElement) {
+    reportTriggerRef.current = trigger;
+    setSelectedRunId(runId);
+    dispatchDialog({ type: "open" });
+  }
+
+  function closeSelectedReport() {
+    dispatchDialog({ type: "close" });
+  }
+
+  function onReportDialogKeyDown(event: KeyboardEvent<HTMLDialogElement>) {
+    const focusable = Array.from(
+      event.currentTarget.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), a[href], select:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    );
+    handleEvaluationDialogKey(
+      event,
+      focusable,
+      document.activeElement instanceof HTMLElement ? document.activeElement : null,
+      closeSelectedReport,
+    );
+  }
 
   return (
     <main className="mx-auto w-full max-w-content min-w-0 pb-12">
@@ -330,50 +393,88 @@ export function EvaluationDashboard() {
           <section aria-labelledby="evaluation-runs-heading" className="mt-6">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div><h2 id="evaluation-runs-heading" className="text-section font-semibold text-ink">Available evaluation runs</h2><p className="mt-1 text-label text-muted">{runs.length} stored report(s); latest recorded run selected by default</p></div>
-              <SelectInput id="evaluation-run-select" label="Selected evaluation run" value={selectedRunId} onChange={(event) => setSelectedRunId(event.target.value)} className="sm:min-w-[22rem]">{runs.map((run) => <option key={run.run_id} value={run.run_id}>{run.system_name} · {formatDate(run.created_at)}</option>)}</SelectInput>
+              <SelectInput id="evaluation-run-select" label="Selected evaluation run" value={selectedRunId} onChange={(event) => openSelectedReport(event.target.value, event.currentTarget)} className="sm:min-w-[22rem]">{runs.map((run) => <option key={run.run_id} value={run.run_id}>{run.system_name} · {formatDate(run.created_at)}</option>)}</SelectInput>
             </div>
-            <div className="mt-3"><RunHistory runs={runs} selected={selectedRunId} onSelect={setSelectedRunId} /></div>
+            <div className="mt-3"><RunHistory runs={runs} selected={selectedRunId} onSelect={openSelectedReport} /></div>
           </section>
 
-          {detailLoading && !selectedReport ? <div aria-busy="true" className="mt-6 space-y-3"><LoadingIndicator label="Loading selected evaluation report" /><Skeleton shape="block" /><Skeleton shape="block" /></div> : null}
-          {detailError && !selectedReport ? <div className="mt-6"><ErrorState title="Selected report unavailable" description={detailError} action={<Button onClick={() => setRetry((value) => value + 1)}>Retry selected report</Button>} /></div> : null}
+          {reportOpen && typeof document !== "undefined" ? createPortal(
+          <div className="evaluation-report-overlay fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-6">
+            <div
+              className="evaluation-report-backdrop absolute inset-0"
+              aria-hidden="true"
+              onClick={closeSelectedReport}
+            />
+            <section
+            ref={reportDialogRef}
+            role="dialog"
+            aria-labelledby="evaluation-report-dialog-title"
+            aria-modal="true"
+            tabIndex={-1}
+            onKeyDown={onReportDialogKeyDown}
+            className="evaluation-report-dialog relative z-10 flex h-[94dvh] max-h-[96vh] w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-border bg-surface p-0 text-ink shadow-xl sm:h-[88vh] sm:max-h-[90vh]"
+          >
+            <header className="evaluation-report-header sticky top-0 z-10 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border bg-surface px-4 py-3 sm:px-6">
+              <div className="min-w-0">
+                <h2 id="evaluation-report-dialog-title" className="text-section font-semibold text-ink">Evaluation report</h2>
+                <p className="mt-1 break-all font-mono text-label text-muted">{currentReport?.run.run_id ?? selectedRunId}</p>
+                <p className="mt-1 text-label text-muted">{formatDate(currentReport?.run.created_at ?? selectedRun?.created_at ?? null)}</p>
+              </div>
+              <div className="evaluation-report-actions flex flex-wrap items-center gap-2">
+                <StatusBadge tone={statusTone(currentReport?.run.status ?? selectedRun?.status ?? "unavailable")}>
+                  {currentReport?.run.status ?? selectedRun?.status ?? (detailLoading ? "loading" : "unavailable")}
+                </StatusBadge>
+                <Button variant="secondary" disabled={!currentReport} onClick={() => triggerEvaluationPrint(() => window.print())}>Export PDF</Button>
+                <Button variant="subtle" data-dialog-close onClick={closeSelectedReport}>Close report</Button>
+              </div>
+            </header>
 
-          {selectedReport ? (
-            <>
+            <div className="evaluation-report-scroll min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+              <div className="evaluation-report-print">
+                {detailLoading && !currentReport ? <div aria-busy="true" className="space-y-3"><LoadingIndicator label="Loading selected evaluation report" /><Skeleton shape="block" /><Skeleton shape="block" /></div> : null}
+                {detailError && !currentReport ? <ErrorState title="Selected report unavailable" description={detailError} action={<Button onClick={() => setRetry((value) => value + 1)}>Retry selected report</Button>} /> : null}
+
+                {!detailLoading && !detailError && !currentReport ? <EmptyState title="Report unavailable" description="No report details are available for this selection." /> : null}
+                {currentReport ? (
+                  <>
               <section aria-labelledby="selected-report-heading" aria-busy={detailLoading} className="mt-7 border-t-2 border-ink pt-5">
                 <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="min-w-0"><p className="text-label font-semibold uppercase tracking-[0.08em] text-signal-hover">{selectedReport.run.system_name}</p><h2 id="selected-report-heading" className="mt-1 text-section font-semibold text-ink">Run overview</h2><p className="mt-1 break-all font-mono text-label text-muted">{selectedReport.run.run_id}</p><p className="mt-1 text-label text-muted">{formatDate(selectedReport.run.created_at)}{selectedReport.run.manifest_version ? ` · Manifest ${selectedReport.run.manifest_version}` : ""}</p></div>
-                  <StatusBadge tone={statusTone(selectedReport.run.status)}>{selectedReport.run.status}</StatusBadge>
+                  <div className="min-w-0"><p className="text-label font-semibold uppercase tracking-[0.08em] text-signal-hover">{currentReport.run.system_name}</p><h2 id="selected-report-heading" className="mt-1 text-section font-semibold text-ink">Run overview</h2><p className="mt-1 break-all font-mono text-label text-muted">{currentReport.run.run_id}</p><p className="mt-1 text-label text-muted">{formatDate(currentReport.run.created_at)}{currentReport.run.manifest_version ? ` · Manifest ${currentReport.run.manifest_version}` : ""}</p></div>
+                  <StatusBadge tone={statusTone(currentReport.run.status)}>{currentReport.run.status}</StatusBadge>
                 </div>
                 <dl className="mt-4 grid gap-x-5 sm:grid-cols-2 md:grid-cols-4">
-                  <MetricValue label="Scenarios" value={String(selectedReport.metrics.scenario_count)} detail={summaryText ?? undefined} />
-                  <MetricValue label="Completed" value={String(selectedReport.metrics.successful_scenario_count)} />
-                  <MetricValue label="Failed" value={String(selectedReport.metrics.failed_scenario_count)} />
-                  <MetricValue label="Mean total latency" value={formatLatency(selectedReport.metrics.mean_total_latency_ms)} />
+                  <MetricValue label="Scenarios" value={String(currentReport.metrics.scenario_count)} detail={summaryText ?? undefined} />
+                  <MetricValue label="Completed" value={String(currentReport.metrics.successful_scenario_count)} />
+                  <MetricValue label="Failed" value={String(currentReport.metrics.failed_scenario_count)} />
+                  <MetricValue label="Mean total latency" value={formatLatency(currentReport.metrics.mean_total_latency_ms)} />
                 </dl>
-                {selectedReport.metrics.abstention_count ? <p className="mt-3 text-label text-caution">Insufficient-evidence outcomes: {selectedReport.metrics.abstention_count}. These are distinct from failed runs.</p> : null}
+                {currentReport.metrics.abstention_count ? <p className="mt-3 text-label text-caution">Insufficient-evidence outcomes: {currentReport.metrics.abstention_count}. These are distinct from failed runs.</p> : null}
                 {detailLoading ? <p role="status" className="mt-2 text-label text-muted">Refreshing report data…</p> : null}
               </section>
 
               <section aria-labelledby="baseline-comparison-heading" className="mt-7 border-t border-border pt-5">
                 <h2 id="baseline-comparison-heading" className="text-section font-semibold text-ink">Baseline and corrective workflow</h2>
-                {!baselineId ? <EmptyState className="mt-3" title="Phase 2 baseline unavailable" description="No saved Naive RAG baseline report was found." /> : baselineLoading ? <div className="mt-3"><LoadingIndicator label="Loading Phase 2 baseline for comparison" /></div> : baselineError ? <p className="mt-3 text-label text-failure">{baselineError}</p> : null}
-                {compareReady ? (
+                {!baselineId ? <EmptyState className="mt-3" title="Phase 2 baseline unavailable" description="No saved Naive RAG baseline report was found." /> : baselineLoading && !currentBaseline ? <div className="mt-3"><LoadingIndicator label="Loading Phase 2 baseline for comparison" /></div> : baselineError && !currentBaseline ? <p className="mt-3 text-label text-failure">{baselineError}</p> : null}
+                {comparison ? (
                   <>
                     <p className="mt-2 max-w-reading text-label text-muted">Reported values are shown side by side without deltas. The Phase 2 baseline uses query-only inputs; Phase 4 supplies structured incident context and runs correction workflows, so these conditions are not directly comparable as a controlled experiment.</p>
-                    <div className="mt-3"><ComparisonTable baseline={baselineReport.metrics} corrective={correctiveReport.metrics} /></div>
+                    <div className="mt-3"><ComparisonTable baseline={comparison.baseline.metrics} corrective={comparison.corrective.metrics} /></div>
                   </>
-                ) : selectedRun?.phase !== "phase4_corrective_graph" && baselineReport ? <p className="mt-3 text-label text-muted">Select a Phase 4 run above to view its side-by-side reported values with the Phase 2 baseline.</p> : null}
+                ) : selectedRun?.phase !== "phase4_corrective_graph" && currentBaseline ? <p className="mt-3 text-label text-muted">Select a Phase 4 run above to view its side-by-side reported values with the Phase 2 baseline.</p> : null}
               </section>
 
               <div className="mt-7 grid gap-7 lg:grid-cols-2">
-                <RetrievalSection metrics={selectedReport.metrics} />
-                <InvestigationQuality metrics={selectedReport.metrics} />
+                <RetrievalSection metrics={currentReport.metrics} />
+                <InvestigationQuality metrics={currentReport.metrics} />
               </div>
-              <LatencySection metrics={selectedReport.metrics} baseline={baselineReport?.metrics ?? null} />
-              <ScenarioTable report={selectedReport} />
-            </>
-          ) : null}
+              <LatencySection metrics={currentReport.metrics} baseline={currentBaseline?.metrics ?? null} />
+              <ScenarioTable report={currentReport} />
+                  </>
+                ) : null}
+              </div>
+            </div>
+            </section>
+          </div>, document.body) : null}
         </>
       ) : null}
     </main>

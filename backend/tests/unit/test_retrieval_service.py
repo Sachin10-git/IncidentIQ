@@ -55,6 +55,32 @@ class MockQdrantClient:
         self.closed = True
 
 
+class MultiPassQdrantClient(MockQdrantClient):
+    def __init__(
+        self,
+        *,
+        service_points: list[ScoredPoint],
+        component_points: list[ScoredPoint] | None = None,
+        global_points: list[ScoredPoint],
+    ):
+        super().__init__()
+        self.service_points = service_points
+        self.component_points = component_points or []
+        self.global_points = global_points
+
+    def query_points(self, **kwargs):
+        self.query_calls.append(kwargs)
+        query_filter = kwargs.get("query_filter")
+        keys = {condition.key for condition in query_filter.must} if query_filter else set()
+        if keys == {"service"}:
+            points = self.service_points
+        elif keys == {"component"}:
+            points = self.component_points
+        else:
+            points = self.global_points
+        return SimpleNamespace(points=points)
+
+
 def point(
     *,
     point_id: str = "00000000-0000-0000-0000-000000000001",
@@ -337,3 +363,302 @@ def test_candidate_retrieval_is_read_only_and_does_not_load_reranker(monkeypatch
 
     assert len(candidates) == 1
     assert client.write_calls == 0
+
+
+def test_service_results_fill_candidate_pool_without_global_pass(monkeypatch) -> None:
+    queries = mock_query_embedding(monkeypatch)
+    scoped = [
+        point(
+            point_id=f"00000000-0000-0000-0000-{index:012d}",
+            score=0.98 - index / 100,
+            payload={
+                "chunk_id": f"service-chunk-{index}",
+                "document_id": f"service-doc-{index}",
+                "text": f"Service evidence {index}",
+                "source_type": "synthetic",
+                "service": "payments-api",
+            },
+        )
+        for index in (1, 2)
+    ]
+    client = MultiPassQdrantClient(service_points=scoped, global_points=[])
+
+    candidates = retrieve_candidate_evidence(
+        "payment errors",
+        client=client,
+        candidate_k=2,
+        service="payments-api",
+    )
+
+    assert len(candidates) == 2
+    assert len(client.query_calls) == 1
+    assert client.query_calls[0]["query_filter"].must[0].match.value == "payments-api"
+    assert queries == ["payment errors"]
+
+
+def test_insufficient_service_results_fill_globally_deduplicated_and_capped(monkeypatch) -> None:
+    queries = mock_query_embedding(monkeypatch)
+    scoped_point = point(
+        point_id="00000000-0000-0000-0000-000000000001",
+        score=0.97,
+        payload={
+            "chunk_id": "shared-chunk",
+            "document_id": "doc-service",
+            "text": "Service-specific evidence.",
+            "source_type": "synthetic",
+            "service": "payments-api",
+        },
+    )
+    duplicate_global = point(
+        point_id="00000000-0000-0000-0000-000000000001",
+        score=0.97,
+        payload={
+            "chunk_id": "shared-chunk",
+            "document_id": "doc-service",
+            "text": "Service-specific evidence.",
+            "source_type": "synthetic",
+            "service": "payments-api",
+        },
+    )
+    global_points = [
+        duplicate_global,
+        point(
+            point_id="00000000-0000-0000-0000-000000000002",
+            score=0.91,
+            payload={
+                "chunk_id": "global-chunk-1",
+                "document_id": "doc-global-1",
+                "text": "Related cross-service evidence.",
+                "source_type": "postmortem",
+                # Missing service metadata remains valid and is not invented.
+            },
+        ),
+        point(
+            point_id="00000000-0000-0000-0000-000000000003",
+            score=0.89,
+            payload={
+                "chunk_id": "global-chunk-2",
+                "document_id": "doc-global-2",
+                "text": "Another related evidence item.",
+                "source_type": "postmortem",
+                "service": "another-service",
+            },
+        ),
+    ]
+    client = MultiPassQdrantClient(service_points=[scoped_point], global_points=global_points)
+
+    candidates = retrieve_candidate_evidence(
+        "payment errors",
+        client=client,
+        candidate_k=2,
+        service="payments-api",
+    )
+
+    assert len(client.query_calls) == 2
+    assert "query_filter" in client.query_calls[0]
+    assert "query_filter" not in client.query_calls[1]
+    assert [item.chunk_id for item in candidates] == ["shared-chunk", "global-chunk-1"]
+    assert [item.rank for item in candidates] == [1, 2]
+    assert [item.score for item in candidates] == [0.97, 0.91]
+    assert candidates[1].service is None
+    assert candidates[1].source_type == "postmortem"
+    assert client.query_calls[0]["query"] == client.query_calls[1]["query"]
+    assert queries == ["payment errors"]
+
+
+def test_service_search_empty_then_global_empty_is_safe(monkeypatch) -> None:
+    mock_query_embedding(monkeypatch)
+    client = MultiPassQdrantClient(service_points=[], global_points=[])
+
+    assert retrieve_candidate_evidence(
+        "payment errors", client=client, candidate_k=3, service="payments-api"
+    ) == []
+    assert len(client.query_calls) == 2
+
+
+def test_no_service_keeps_single_global_retrieval(monkeypatch) -> None:
+    mock_query_embedding(monkeypatch)
+    client = MockQdrantClient(points=[point()])
+
+    results = retrieve_candidate_evidence("incident query", client=client, candidate_k=4)
+
+    assert len(results) == 1
+    assert len(client.query_calls) == 1
+    assert "query_filter" not in client.query_calls[0]
+
+
+def test_component_pass_runs_after_service_and_precedes_global_fill(monkeypatch) -> None:
+    queries = mock_query_embedding(monkeypatch)
+    service_point = point(
+        point_id="00000000-0000-0000-0000-000000000011",
+        score=0.96,
+        payload={
+            "chunk_id": "service-chunk",
+            "document_id": "service-doc",
+            "text": "Exact service evidence.",
+            "source_type": "synthetic",
+            "service": "payment-service",
+            "component": "payment transaction handler",
+        },
+    )
+    component_duplicate = point(
+        point_id="00000000-0000-0000-0000-000000000011",
+        score=0.96,
+        payload=service_point.payload,
+    )
+    component_point = point(
+        point_id="00000000-0000-0000-0000-000000000012",
+        score=0.94,
+        payload={
+            "chunk_id": "component-chunk",
+            "document_id": "component-doc",
+            "text": "Connection pool evidence for another service.",
+            "source_type": "synthetic",
+            "service": "commerce-order-worker",
+            "component": "PostgreSQL connection pool",
+            "environment": "production",
+            "version": "2.7.0",
+        },
+    )
+    global_point = point(
+        point_id="00000000-0000-0000-0000-000000000013",
+        score=0.90,
+        payload={
+            "chunk_id": "global-chunk",
+            "document_id": "global-doc",
+            "text": "Global related evidence without component metadata.",
+            "source_type": "postmortem",
+        },
+    )
+    client = MultiPassQdrantClient(
+        service_points=[service_point],
+        component_points=[component_duplicate, component_point],
+        global_points=[component_point, global_point],
+    )
+    pass_counts: dict[str, bool | int | None] = {}
+
+    candidates = retrieve_candidate_evidence(
+        "payment database connection issue",
+        client=client,
+        candidate_k=3,
+        service="payment-service",
+        component="PostgreSQL connection pool / HikariCP",
+        pass_counts=pass_counts,
+    )
+
+    assert [item.chunk_id for item in candidates] == [
+        "service-chunk",
+        "component-chunk",
+        "global-chunk",
+    ]
+    assert [item.service for item in candidates] == [
+        "payment-service",
+        "commerce-order-worker",
+        None,
+    ]
+    assert candidates[1].component == "PostgreSQL connection pool"
+    assert candidates[1].version == "2.7.0"
+    assert candidates[1].score == 0.94
+    assert len(client.query_calls) == 3
+    assert {condition.key for condition in client.query_calls[0]["query_filter"].must} == {
+        "service"
+    }
+    assert {condition.key for condition in client.query_calls[1]["query_filter"].must} == {
+        "component"
+    }
+    assert "query_filter" not in client.query_calls[2]
+    assert all(client.query_calls[0]["query"] == call["query"] for call in client.query_calls)
+    assert queries == ["payment database connection issue"]
+    assert pass_counts == {
+        "service_pass_ran": True,
+        "service_pass_candidate_count": 1,
+        "component_pass_ran": True,
+        "component_pass_candidate_count": 2,
+        "global_fallback_pass_ran": True,
+        "global_fallback_candidate_count": 2,
+        "unique_merged_candidate_count": 3,
+    }
+
+
+def test_component_pass_runs_when_service_pass_returns_zero(monkeypatch) -> None:
+    mock_query_embedding(monkeypatch)
+    component_point = point(
+        point_id="00000000-0000-0000-0000-000000000021",
+        payload={
+            "chunk_id": "component-only",
+            "document_id": "component-doc",
+            "text": "PostgreSQL connection pool was exhausted.",
+            "source_type": "synthetic",
+            "service": "commerce-order-worker",
+            "component": "PostgreSQL connection pool",
+        },
+    )
+    global_point = point(
+        point_id="00000000-0000-0000-0000-000000000022",
+        payload={
+            "chunk_id": "global-only",
+            "document_id": "global-doc",
+            "text": "Related evidence without component metadata.",
+            "source_type": "postmortem",
+        },
+    )
+    client = MultiPassQdrantClient(
+        service_points=[], component_points=[component_point], global_points=[global_point]
+    )
+    pass_counts: dict[str, bool | int | None] = {}
+
+    candidates = retrieve_candidate_evidence(
+        "payment connection pool",
+        client=client,
+        candidate_k=2,
+        service="payment-service",
+        component="PostgreSQL connection pool",
+        pass_counts=pass_counts,
+    )
+
+    assert [item.chunk_id for item in candidates] == ["component-only", "global-only"]
+    assert [condition.key for condition in client.query_calls[0]["query_filter"].must] == [
+        "service"
+    ]
+    assert [condition.key for condition in client.query_calls[1]["query_filter"].must] == [
+        "component"
+    ]
+    assert pass_counts["service_pass_candidate_count"] == 0
+    assert pass_counts["component_pass_candidate_count"] == 1
+    assert pass_counts["unique_merged_candidate_count"] == 2
+
+
+def test_component_pass_still_runs_when_service_pass_fills_pool(monkeypatch) -> None:
+    mock_query_embedding(monkeypatch)
+    service_point = point(
+        point_id="00000000-0000-0000-0000-000000000031",
+        payload={
+            "chunk_id": "service-only",
+            "document_id": "service-doc",
+            "text": "Payment service evidence.",
+            "source_type": "synthetic",
+            "service": "payment-service",
+        },
+    )
+    client = MultiPassQdrantClient(
+        service_points=[service_point],
+        component_points=[point()],
+        global_points=[],
+    )
+    pass_counts: dict[str, bool | int | None] = {}
+
+    candidates = retrieve_candidate_evidence(
+        "payment issue",
+        client=client,
+        candidate_k=1,
+        service="payment-service",
+        component="PostgreSQL connection pool",
+        pass_counts=pass_counts,
+    )
+
+    assert [item.chunk_id for item in candidates] == ["service-only"]
+    assert len(client.query_calls) == 2
+    assert pass_counts["component_pass_ran"] is True
+    assert pass_counts["component_pass_candidate_count"] == 1
+    assert pass_counts["global_fallback_pass_ran"] is False
+    assert pass_counts["unique_merged_candidate_count"] == 1

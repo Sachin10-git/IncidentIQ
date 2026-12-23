@@ -165,3 +165,130 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+.evaluation-report-backdrop {
+  background: rgb(23 33 43 / 56%);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  html,
+  body {
+    position: static !important;
+    inset: auto !important;
+    height: auto !important;
+    width: auto !important;
+    overflow: visible !important;
+    padding-right: 0 !important;
+    background: #fff !important;
+  }
+
+  body > :not(.evaluation-report-overlay) {
+    display: none !important;
+  }
+
+  body > .evaluation-report-overlay,
+  body > .evaluation-report-overlay * {
+    visibility: visible !important;
+  }
+
+  .evaluation-report-overlay {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    background: transparent !important;
+    transform: none !important;
+  }
+
+  .evaluation-report-dialog {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    border: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    box-shadow: none !important;
+  }
+
+  .evaluation-report-backdrop {
+    display: none !important;
+  }
+
+  .evaluation-report-header {
+    position: static !important;
+    border-bottom: 1px solid #aab7bf !important;
+    padding: 0 0 8mm !important;
+  }
+
+  .evaluation-report-actions {
+    display: none !important;
+  }
+
+  .evaluation-report-scroll {
+    display: block !important;
+    height: auto !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  .evaluation-report-print,
+  .evaluation-report-print * {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .evaluation-report-print [role="region"] {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .evaluation-report-print table {
+    width: 100% !important;
+    min-width: 0 !important;
+    font-size: 9pt !important;
+    break-inside: auto;
+    page-break-inside: auto;
+  }
+
+  .evaluation-report-print thead {
+    display: table-header-group !important;
+  }
+
+  .evaluation-report-print tr,
+  .evaluation-report-print th,
+  .evaluation-report-print td {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .evaluation-report-print h2,
+  .evaluation-report-print h3 {
+    break-after: avoid-page;
+    page-break-after: avoid;
+  }
+
+  .evaluation-report-print section {
+    break-inside: auto;
+    page-break-inside: auto;
+  }
+}

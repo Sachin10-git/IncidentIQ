@@ -169,6 +169,24 @@ def _context_header(document: NormalizedDocument) -> tuple[str, str | None]:
             lines.append(f"API URL: {document.api_url}")
         return "\n".join(lines), None
 
+    if document.source_type == "technical_document":
+        lines = [
+            "Source: technical_document",
+            f"Title: {document.title}",
+            f"Publisher: {document.source_name}",
+        ]
+        if document.summary:
+            lines.append(f"Summary: {document.summary}")
+        if document.source_url:
+            lines.append(f"Source URL: {document.source_url}")
+        if document.component:
+            lines.append(f"Component: {document.component}")
+        if document.categories:
+            lines.append(f"Categories: {', '.join(document.categories)}")
+        if document.keywords:
+            lines.append(f"Keywords: {', '.join(document.keywords)}")
+        return "\n".join(lines), None
+
     lines = [
         "Source: synthetic",
         f"Scenario: {document.scenario_id or 'unknown'}",
@@ -623,6 +641,9 @@ def chunk_document(
     elif document.source_type == "github_issue":
         units = _split_markdown_units(document)
         overlap = active_config.github_overlap_tokens
+    elif document.source_type == "technical_document":
+        units = _split_markdown_units(document)
+        overlap = active_config.postmortem_overlap_tokens
     elif document.source_type == "synthetic":
         units = _split_synthetic_units(document)
         overlap = active_config.synthetic_overlap_tokens

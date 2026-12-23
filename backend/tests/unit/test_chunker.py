@@ -93,6 +93,39 @@ def test_short_postmortem_produces_one_chunk() -> None:
     assert "Database connections failed." in chunks[0].text
 
 
+def test_technical_document_chunk_has_publisher_title_and_source_context() -> None:
+    document = make_document(
+        document_id="technical_document:apache-kafka:consumer-configs-abc",
+        source_type="technical_document",
+        title="Consumer Configs",
+        text="# Consumer group\n\nOffsets may be committed automatically or manually.",
+        source_name="Apache Kafka",
+        source_url="https://kafka.apache.org/42/configuration/consumer-configs/",
+        service=None,
+        component="message queue consumer",
+        environment=None,
+        version=None,
+        scenario_id=None,
+    )
+
+    chunks = chunk_document(document)
+
+    assert len(chunks) == 1
+    assert "Source: technical_document" in chunks[0].text
+    assert "Publisher: Apache Kafka" in chunks[0].text
+    assert "Title: Consumer Configs" in chunks[0].text
+    assert (
+        "Source URL: https://kafka.apache.org/42/configuration/consumer-configs/"
+        in chunks[0].text
+    )
+    assert chunks[0].source_type == "technical_document"
+    assert chunks[0].source_name == "Apache Kafka"
+    assert chunks[0].source_url == document.source_url
+    assert chunks[0].service is None
+    assert chunks[0].environment is None
+    assert chunks[0].version is None
+
+
 def test_long_postmortem_splits_at_paragraph_boundaries() -> None:
     paragraph = "The database lost availability. " * 90
     document = make_document(

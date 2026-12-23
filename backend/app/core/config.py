@@ -6,7 +6,24 @@ from pathlib import Path
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+def resolve_project_root(module_file: str | Path = __file__) -> Path:
+    """Find the repository root locally or the application root in a slim image.
+
+    Local source checkouts are identified by their project manifest and backend
+    directory. Container images copy only ``app/`` under their working directory,
+    so the parent of that package is the deployment root.
+    """
+    resolved_file = Path(module_file).resolve()
+    for candidate in resolved_file.parents:
+        if (candidate / "pyproject.toml").is_file() and (candidate / "backend").is_dir():
+            return candidate
+
+    package_directory = resolved_file.parent.parent
+    return package_directory.parent
+
+
+PROJECT_ROOT = resolve_project_root()
 
 
 class Settings(BaseSettings):

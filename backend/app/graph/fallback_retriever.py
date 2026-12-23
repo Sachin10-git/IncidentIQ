@@ -3,7 +3,11 @@
 from collections.abc import Callable, Sequence
 
 from app.core.config import Settings, get_settings
-from app.graph.retriever import build_context_enriched_query
+from app.graph.retriever import (
+    _accepted_retrieval_kwargs,
+    build_context_enriched_query,
+    retrieval_context_filters,
+)
 from app.graph.routing import MAX_CORRECTION_COUNT
 from app.graph.state import IncidentWorkflowState, RetrievalAttempt
 from app.retrieval.retrieval_verifier import RetrievalResult
@@ -173,6 +177,17 @@ def retrieve_fallback_for_state(
         )
 
     active_settings = settings or get_settings()
+    pass_counts: dict[str, bool | int | None] = {
+        "service_pass_ran": False,
+        "service_pass_candidate_count": 0,
+        "component_pass_ran": False,
+        "component_pass_candidate_count": 0,
+        "global_fallback_pass_ran": False,
+        "global_fallback_candidate_count": 0,
+        "unique_merged_candidate_count": 0,
+    }
+    attempt_metadata: dict[str, bool | int | None] = {}
+    records_counts = False
     try:
         if candidate_retriever is None:
             from app.retrieval.retrieval_service import retrieve_candidate_evidence
@@ -180,16 +195,26 @@ def retrieve_fallback_for_state(
             retriever = retrieve_candidate_evidence
         else:
             retriever = candidate_retriever
-        retrieved = list(
-            retriever(
-                query,
-                candidate_k=active_settings.RETRIEVAL_CANDIDATE_K,
-                settings=active_settings,
-            )
+        service, component = retrieval_context_filters(state)
+        retrieval_kwargs = {
+            "candidate_k": active_settings.RETRIEVAL_CANDIDATE_K,
+            "settings": active_settings,
+            "service": service,
+            "component": component,
+            "pass_counts": pass_counts,
+        }
+        accepted_kwargs, records_counts = _accepted_retrieval_kwargs(
+            retriever,
+            retrieval_kwargs,
         )
+        retrieved = list(retriever(query, **accepted_kwargs))
+        if records_counts:
+            attempt_metadata.update(pass_counts)
         if any(not isinstance(item, RetrievalResult) for item in retrieved):
             raise TypeError("Candidate retrieval returned an invalid evidence item.")
     except Exception as exc:
+        if records_counts:
+            attempt_metadata.update(pass_counts)
         message = f"Fallback retrieval failed ({type(exc).__name__})."
         attempt: RetrievalAttempt = {
             "attempt": attempt_number,
@@ -198,6 +223,7 @@ def retrieve_fallback_for_state(
             "used_fallback": True,
             "status": "failed",
             "error_message": message,
+            **attempt_metadata,
         }
         return IncidentWorkflowState(
             current_retrieval_query=query,
@@ -231,6 +257,7 @@ def retrieve_fallback_for_state(
         used_fallback=True,
         status=attempt_status,
         error_message=None,
+        **attempt_metadata,
     )
     combined = list(state.get("retrieved_evidence_candidates", [])) + novel
     return IncidentWorkflowState(

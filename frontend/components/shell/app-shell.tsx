@@ -22,7 +22,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const page = currentPage(pathname);
 
   return (
-    <div className="relative flex min-h-screen bg-canvas">
+    <div id="incidentiq-app-shell" className="relative flex min-h-screen bg-canvas">
       <a
         href="#main-content"
         className="sr-only z-[60] rounded bg-surface px-3 py-2 text-ink focus:not-sr-only focus:fixed focus:left-3 focus:top-3"

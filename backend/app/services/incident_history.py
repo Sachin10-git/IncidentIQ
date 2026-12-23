@@ -195,6 +195,19 @@ def _retrieval_history(value: object) -> list[WorkspaceRetrievalAttempt]:
                         "used_fallback": item.get("used_fallback"),
                         "status": item.get("status"),
                         "evidence": evidence,
+                        "service_pass_ran": item.get("service_pass_ran"),
+                        "service_pass_candidate_count": item.get("service_pass_candidate_count"),
+                        "component_pass_ran": item.get("component_pass_ran"),
+                        "component_pass_candidate_count": item.get(
+                            "component_pass_candidate_count"
+                        ),
+                        "global_fallback_pass_ran": item.get("global_fallback_pass_ran"),
+                        "global_fallback_candidate_count": item.get(
+                            "global_fallback_candidate_count"
+                        ),
+                        "unique_merged_candidate_count": item.get(
+                            "unique_merged_candidate_count"
+                        ),
                     }
                 )
             )

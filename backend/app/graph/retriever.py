@@ -6,6 +6,7 @@ state channel uses an append reducer.
 """
 
 from collections.abc import Callable, Sequence
+from inspect import Parameter, signature
 from typing import Any
 
 from app.core.config import Settings, get_settings
@@ -15,6 +16,26 @@ from app.schemas.context_analysis import IncidentContextAnalysis
 from app.schemas.prompt import IncidentContext
 
 CandidateRetriever = Callable[..., Sequence[RetrievalResult]]
+
+
+def _accepted_retrieval_kwargs(
+    retriever: CandidateRetriever,
+    kwargs: dict[str, Any],
+) -> tuple[dict[str, Any], bool]:
+    """Keep older injected retriever callbacks usable as the interface grows."""
+
+    try:
+        parameters = signature(retriever).parameters
+    except (TypeError, ValueError):
+        return kwargs, True
+    accepts_any = any(
+        parameter.kind is Parameter.VAR_KEYWORD for parameter in parameters.values()
+    )
+    if accepts_any:
+        return kwargs, True
+    return {key: value for key, value in kwargs.items() if key in parameters}, (
+        "pass_counts" in parameters
+    )
 
 
 def _context_values(state: IncidentWorkflowState) -> list[tuple[str, str]]:
@@ -69,6 +90,15 @@ def _context_values(state: IncidentWorkflowState) -> list[tuple[str, str]]:
     return values
 
 
+def retrieval_context_filters(
+    state: IncidentWorkflowState,
+) -> tuple[str | None, str | None]:
+    """Return only explicitly supplied or analyzed service/component values."""
+
+    values = dict(_context_values(state))
+    return values.get("service"), values.get("component")
+
+
 def build_context_enriched_query(
     state: IncidentWorkflowState,
     *,
@@ -109,6 +139,17 @@ def retrieve_candidates_for_state(
     history = state.get("retrieval_history", [])
     attempt_number = len(history) + 1
     original_query = state.get("original_incident_query")
+    pass_counts: dict[str, bool | int | None] = {
+        "service_pass_ran": False,
+        "service_pass_candidate_count": 0,
+        "component_pass_ran": False,
+        "component_pass_candidate_count": 0,
+        "global_fallback_pass_ran": False,
+        "global_fallback_candidate_count": 0,
+        "unique_merged_candidate_count": 0,
+    }
+    attempt_metadata: dict[str, bool | int | None] = {}
+    records_counts = False
 
     def failed_update(message: str) -> IncidentWorkflowState:
         attempt: RetrievalAttempt = {
@@ -118,6 +159,7 @@ def retrieve_candidates_for_state(
             "used_fallback": False,
             "status": "failed",
             "error_message": message,
+            **attempt_metadata,
         }
         return IncidentWorkflowState(
             current_retrieval_query=retrieval_query,
@@ -133,22 +175,34 @@ def retrieve_candidates_for_state(
         return failed_update("Original incident query is empty; retrieval was skipped.")
 
     try:
+        service, component = retrieval_context_filters(state)
         if candidate_retriever is None:
             from app.retrieval.retrieval_service import retrieve_candidate_evidence
 
             retriever = retrieve_candidate_evidence
         else:
             retriever = candidate_retriever
-        evidence = list(
-            retriever(
-                retrieval_query,
-                candidate_k=active_settings.RETRIEVAL_CANDIDATE_K,
-                settings=active_settings,
-            )
+        retrieval_kwargs: dict[str, Any] = {
+            "candidate_k": active_settings.RETRIEVAL_CANDIDATE_K,
+            "settings": active_settings,
+        }
+        retrieval_kwargs.update(
+            service=service,
+            component=component,
+            pass_counts=pass_counts,
         )
+        accepted_kwargs, records_counts = _accepted_retrieval_kwargs(
+            retriever,
+            retrieval_kwargs,
+        )
+        evidence = list(retriever(retrieval_query, **accepted_kwargs))
+        if records_counts:
+            attempt_metadata.update(pass_counts)
         if any(not isinstance(item, RetrievalResult) for item in evidence):
             raise TypeError("Candidate retrieval returned an invalid evidence item.")
     except Exception as exc:
+        if records_counts:
+            attempt_metadata.update(pass_counts)
         message = f"Candidate retrieval failed ({type(exc).__name__})."
         return failed_update(message)
 
@@ -159,6 +213,7 @@ def retrieve_candidates_for_state(
         used_fallback=False,
         status="succeeded" if evidence else "empty",
         error_message=None,
+        **attempt_metadata,
     )
     update: dict[str, Any] = {
         "current_retrieval_query": retrieval_query,

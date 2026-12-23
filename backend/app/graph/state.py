@@ -5,7 +5,7 @@ edges, routing, or orchestration behavior.
 """
 
 import operator
-from typing import Annotated, Literal, TypedDict
+from typing import Annotated, Literal, NotRequired, TypedDict
 
 from app.retrieval.retrieval_verifier import RetrievalResult
 from app.schemas.citation import CitationValidationResult, EvidenceCitation
@@ -46,6 +46,13 @@ class RetrievalAttempt(TypedDict):
     used_fallback: bool
     status: RetrievalAttemptStatus
     error_message: str | None
+    service_pass_ran: NotRequired[bool]
+    service_pass_candidate_count: NotRequired[int | None]
+    component_pass_ran: NotRequired[bool]
+    component_pass_candidate_count: NotRequired[int | None]
+    global_fallback_pass_ran: NotRequired[bool]
+    global_fallback_candidate_count: NotRequired[int | None]
+    unique_merged_candidate_count: NotRequired[int]
 
 
 class GradingAttempt(TypedDict):

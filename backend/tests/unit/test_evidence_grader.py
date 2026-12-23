@@ -6,6 +6,7 @@ import pytest
 from app.graph.evidence_grader import grade_reranked_evidence
 from app.graph.routing import EVIDENCE_CORRELATION, QUERY_REWRITE, route_after_grading
 from app.graph.state import create_initial_workflow_state
+from app.retrieval.component_normalization import normalize_component
 from app.retrieval.retrieval_verifier import RetrievalResult
 from app.schemas.context_analysis import IncidentContextAnalysis
 from app.schemas.evidence_grading import EvidenceGrade
@@ -482,6 +483,23 @@ def test_confirmed_connection_pool_component_aliases_match(
     assert component.expected == context_component
     assert component.observed == metadata_component
     assert update["evidence_grading"].overall_classification == "sufficient"
+
+
+@pytest.mark.parametrize(
+    ("left", "right"),
+    [
+        ("connection pool", "database connection pool"),
+        ("database connection pool", "PostgreSQL connection pool"),
+        ("PostgreSQL connection pool", "database connection pool"),
+        ("PostgreSQL connection pool", "connection pool"),
+    ],
+)
+def test_shared_component_normalization_is_bidirectional(left: str, right: str) -> None:
+    assert normalize_component(left) == normalize_component(right)
+
+
+def test_unknown_component_names_remain_distinct() -> None:
+    assert normalize_component("request handler") != normalize_component("connection pool")
 
 
 def test_aliases_do_not_match_a_genuinely_different_service_or_component() -> None:

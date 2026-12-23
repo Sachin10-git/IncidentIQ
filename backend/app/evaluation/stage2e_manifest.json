@@ -1,0 +1,78 @@
+{
+  "manifest_version": "1.0",
+  "evaluation_id": "stage2e_full_incident_input_validation",
+  "scenarios": [
+    {
+      "scenario_id": "INC-TEST-01",
+      "title": "Kafka consumer session timeout and repeated rebalancing",
+      "description": "Controlled synthetic test input: Kafka consumer instances are reported to experience session timeouts followed by repeated group rebalances. No production occurrence, logs, metrics, or confirmed cause is asserted.",
+      "severity": "high",
+      "affected_service": "kafka-consumer-service",
+      "environment": "production",
+      "additional_context": {
+        "component": "Kafka consumer group",
+        "symptoms": ["session timeouts", "repeated rebalancing"]
+      }
+    },
+    {
+      "scenario_id": "INC-TEST-02",
+      "title": "Slow message processing exceeds max.poll.interval.ms",
+      "description": "Controlled synthetic test input: message processing is described as slow enough that the consumer may exceed max.poll.interval.ms. The scenario does not assert observed timings or a confirmed cause.",
+      "severity": "high",
+      "affected_service": "kafka-consumer-service",
+      "environment": "production",
+      "additional_context": {
+        "component": "Kafka consumer processing",
+        "symptoms": ["slow message processing", "max.poll.interval.ms exceeded"]
+      }
+    },
+    {
+      "scenario_id": "INC-TEST-03",
+      "title": "Increasing Kafka consumer lag and message backlog",
+      "description": "Controlled synthetic test input: consumer lag and a message backlog are described as increasing. No numerical measurements or confirmed cause are provided.",
+      "severity": "high",
+      "affected_service": "kafka-consumer-service",
+      "environment": "production",
+      "additional_context": {
+        "component": "Kafka consumer group",
+        "symptoms": ["increasing consumer lag", "message backlog"]
+      }
+    },
+    {
+      "scenario_id": "INC-TEST-04",
+      "title": "Partition reassignment and offset commit failures",
+      "description": "Controlled synthetic test input: partition reassignment and offset commit failures are described during consumer rebalancing. The scenario does not assert data loss or a confirmed cause.",
+      "severity": "high",
+      "affected_service": "kafka-consumer-service",
+      "environment": "production",
+      "additional_context": {
+        "component": "Kafka partition assignment and offset management",
+        "symptoms": ["partition reassignment", "offset commit failures", "rebalancing"]
+      }
+    },
+    {
+      "scenario_id": "INC-TEST-05",
+      "title": "Notification delivery delays during Kafka backlog",
+      "description": "Controlled synthetic test input: notification delivery is described as delayed alongside a Kafka backlog. No actual delivery measurements or confirmed cause are asserted.",
+      "severity": "high",
+      "affected_service": "notification-worker",
+      "environment": "production",
+      "additional_context": {
+        "component": "Kafka-backed notification processing",
+        "symptoms": ["notification delivery delays", "Kafka backlog"]
+      }
+    },
+    {
+      "scenario_id": "INC-TEST-06",
+      "title": "Database congestion and asynchronous worker queue buildup",
+      "description": "Controlled synthetic test input: database congestion is described together with asynchronous worker queue buildup. No measured database load or confirmed causal relationship is asserted.",
+      "severity": "high",
+      "affected_service": "async-worker-service",
+      "environment": "production",
+      "additional_context": {
+        "component": "asynchronous worker queue and database dependency",
+        "symptoms": ["database congestion", "worker queue buildup"]
+      }
+    }
+  ]
+}

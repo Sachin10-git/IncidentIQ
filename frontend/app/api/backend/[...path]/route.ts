@@ -11,7 +11,7 @@ function errorResponse(status: number, detail: string) {
 async function forward(request: NextRequest, context: { params: { path: string[] } }) {
   const resource = context.params.path.join("/");
   const isDocumentDetail = resource === "documents/chunks";
-  const isEvaluationDetail = /^evaluations\/[a-z0-9_-]+$/.test(resource);
+  const isEvaluationDetail = /^evaluations\/[A-Za-z0-9_-]+$/.test(resource);
   const isIncidentDetail = /^incidents\/[^/]+$/.test(resource);
   const isIncidentEvents = /^incidents\/[^/]+\/events$/.test(resource);
   const isAllowed =

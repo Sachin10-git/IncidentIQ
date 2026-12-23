@@ -85,6 +85,33 @@ def _unique_match(patterns: tuple[re.Pattern[str], ...], query: str) -> str | No
     return candidates[0] if len(candidates) == 1 else None
 
 
+def _unique_component_match(query: str) -> str | None:
+    """Prefer the longest component phrase when matches contain one another."""
+
+    matches: list[tuple[int, int, str]] = []
+    for pattern in _COMPONENT_PATTERNS:
+        matches.extend(
+            (match.start(1), match.end(1), match.group(1).strip())
+            for match in pattern.finditer(query)
+        )
+
+    selected: list[tuple[int, int, str]] = []
+    for candidate in sorted(matches, key=lambda item: (-(item[1] - item[0]), item[0])):
+        start, end, _value = candidate
+        if any(outer_start <= start and end <= outer_end for outer_start, outer_end, _ in selected):
+            continue
+        selected.append(candidate)
+
+    candidates: list[str] = []
+    seen: set[str] = set()
+    for _start, _end, value in sorted(selected, key=lambda item: item[0]):
+        normalized = _normalized(value)
+        if normalized and normalized not in seen:
+            seen.add(normalized)
+            candidates.append(value)
+    return candidates[0] if len(candidates) == 1 else None
+
+
 def _extract_symptoms(query: str) -> list[str]:
     """Return distinct symptom phrases actually present, in query order."""
 
@@ -128,7 +155,7 @@ def analyze_incident_context(original_incident_query: str) -> IncidentContextAna
     return IncidentContextAnalysis(
         original_incident_query=original_incident_query,
         service=_unique_match(_SERVICE_PATTERNS, query),
-        component=_unique_match(_COMPONENT_PATTERNS, query),
+        component=_unique_component_match(query),
         environment=_unique_match((_ENVIRONMENT_PATTERN,), query),
         version=_unique_match(_VERSION_PATTERNS, query),
         symptoms=_extract_symptoms(query),

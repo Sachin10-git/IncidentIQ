@@ -179,13 +179,15 @@ def test_missing_incident_returns_404_without_graph_invocation(api_context):
     assert response.json()["detail"] == "Incident was not found."
 
 
-def test_workflow_exception_is_safely_persisted_as_failure(api_context):
+def test_workflow_exception_is_safely_persisted_with_internal_diagnostics(api_context, caplog):
     client, incidents, runs = api_context
     incident = create_incident(incidents)
 
     class FailingGraph:
         def invoke(self, _state):
-            raise RuntimeError("provider body gsk_TEST_SECRET must not be exposed")
+            raise RuntimeError("provider body gsk_TEST_SECRET must not be exposed") from ValueError(
+                "Authorization: Bearer sensitive-provider-value"
+            )
 
     app.dependency_overrides[get_investigation_workflow] = lambda: FailingGraph()
     response = client.post(f"/api/incidents/{incident.incident_id}/investigate")
@@ -201,3 +203,14 @@ def test_workflow_exception_is_safely_persisted_as_failure(api_context):
     assert run.failed_stage == "workflow_execution"
     assert run.error_category == "unknown_error"
     assert incidents.get(incident.incident_id).status == "failed"
+    diagnostic = run.workflow_metadata["workflow_execution_diagnostic"]
+    assert diagnostic["incident_id"] == incident.incident_id
+    assert diagnostic["run_id"] == body["run_id"]
+    assert diagnostic["failed_stage"] == "workflow_execution"
+    assert diagnostic["exception_type"] == "RuntimeError"
+    assert any(frame["function"] == "invoke" for frame in diagnostic["traceback"])
+    assert diagnostic["cause_chain"][0]["exception_type"] == "ValueError"
+    assert "gsk_TEST_SECRET" not in caplog.text
+    assert "sensitive-provider-value" not in caplog.text
+    assert "gsk_TEST_SECRET" not in str(diagnostic)
+    assert "sensitive-provider-value" not in str(diagnostic)

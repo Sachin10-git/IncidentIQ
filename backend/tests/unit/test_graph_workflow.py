@@ -147,7 +147,7 @@ def test_ambiguous_route_rewrites_then_retrieves_and_preserves_histories() -> No
     )
     retrieval_queries = []
 
-    def retrieve(query, *, candidate_k, settings):
+    def retrieve(query, *, candidate_k, settings, service=None):
         retrieval_queries.append(query)
         return [first] if len(retrieval_queries) == 1 else [second]
 
@@ -181,7 +181,7 @@ def test_insufficient_route_uses_fallback_retrieval_once_then_completes() -> Non
     )
     retrieval_queries = []
 
-    def retrieve(query, *, candidate_k, settings):
+    def retrieve(query, *, candidate_k, settings, service=None):
         retrieval_queries.append(query)
         return [irrelevant] if len(retrieval_queries) == 1 else [relevant]
 
@@ -229,7 +229,7 @@ def test_skipped_duplicate_rewrite_abstains_without_another_retrieval() -> None:
     )
     retrieve_calls = []
 
-    def retrieve(query, *, candidate_k, settings):
+    def retrieve(query, *, candidate_k, settings, service=None):
         retrieve_calls.append(query)
         return [mismatch]
 
@@ -251,7 +251,7 @@ def test_failed_fallback_attempts_are_bounded_and_abstain() -> None:
     irrelevant = evidence("chunk-irrelevant", text="Grafana dashboard labels are documented here.")
     retrieve_calls = []
 
-    def retrieve(query, *, candidate_k, settings):
+    def retrieve(query, *, candidate_k, settings, service=None):
         retrieve_calls.append(query)
         if len(retrieve_calls) > 1:
             raise ConnectionError("private provider details")
@@ -307,7 +307,7 @@ def test_two_distinct_correction_cycles_then_successful_investigation() -> None:
     retrieval_queries = []
     items = [stale_mismatch, stale_match, current_match]
 
-    def retrieve(query, *, candidate_k, settings):
+    def retrieve(query, *, candidate_k, settings, service=None):
         retrieval_queries.append(query)
         return [items[len(retrieval_queries) - 1]]
 

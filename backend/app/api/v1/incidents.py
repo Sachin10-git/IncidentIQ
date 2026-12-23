@@ -2,10 +2,12 @@
 
 import asyncio
 import json
+import logging
 import threading
 from datetime import datetime, timezone
 from typing import Annotated, Any
 
+import anyio
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 
@@ -25,6 +27,7 @@ from app.services.incident_history import build_incident_history_response
 from app.services.incident_investigation import (
     ProgressStreamDisconnected,
     execute_incident_investigation,
+    log_investigation_execution_exception,
 )
 from app.services.incidents import (
     IncidentAlreadyInvestigatingError,
@@ -40,6 +43,23 @@ from app.services.investigation_runs import (
 router = APIRouter(prefix="/api/incidents", tags=["incidents"])
 _ACTIVE_EXECUTIONS: set[str] = set()
 _ACTIVE_EXECUTIONS_LOCK = threading.Lock()
+_SSE_HEARTBEAT_INTERVAL_SECONDS = 12.0
+_SSE_TERMINAL_EVENTS = {
+    "investigation_completed",
+    "investigation_insufficient_evidence",
+    "investigation_failed",
+}
+_logger = logging.getLogger(__name__)
+_logger.setLevel(logging.INFO)
+_logger.propagate = False
+if not any(getattr(handler, "_incidentiq_sse_lifecycle", False) for handler in _logger.handlers):
+    _lifecycle_handler = logging.StreamHandler()
+    _lifecycle_handler.setLevel(logging.INFO)
+    _lifecycle_handler.setFormatter(
+        logging.Formatter("%(levelname)s: %(name)s: %(message)s")
+    )
+    _lifecycle_handler._incidentiq_sse_lifecycle = True  # type: ignore[attr-defined]
+    _logger.addHandler(_lifecycle_handler)
 
 
 def _reserve_execution(incident_id: str) -> bool:
@@ -198,6 +218,12 @@ def investigate_incident(
         ) from exc
     except Exception as exc:
         # Keep SDK details and stack traces out of client responses.
+        log_investigation_execution_exception(
+            exc,
+            incident_id=incident_id,
+            run_id="unavailable",
+            failed_stage="api_execution_finalization",
+        )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Could not execute or persist the investigation.",
@@ -241,10 +267,20 @@ def stream_incident_investigation_events(
         loop = asyncio.get_running_loop()
         queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
         disconnected = threading.Event()
+        worker_completed = threading.Event()
+        execution_run_id: list[str] = []
+        worker_exception_type: list[str] = []
+        last_yielded_event_type: list[str | None] = [None]
+        last_successful_event_type: list[str | None] = [None]
+        terminal_event_delivery_completed = threading.Event()
+        exit_reason = "other_termination"
 
         def emit(event: dict[str, Any]) -> None:
             if disconnected.is_set():
                 raise ProgressStreamDisconnected("Progress stream client disconnected.")
+            event_run_id = event.get("run_id")
+            if isinstance(event_run_id, str) and event_run_id and not execution_run_id:
+                execution_run_id.append(event_run_id)
             loop.call_soon_threadsafe(queue.put_nowait, event)
 
         def execute() -> None:
@@ -257,7 +293,14 @@ def stream_incident_investigation_events(
                     settings=settings,
                     progress_callback=emit,
                 )
-            except Exception:
+            except Exception as exc:
+                worker_exception_type.append(type(exc).__name__)
+                log_investigation_execution_exception(
+                    exc,
+                    incident_id=incident_id,
+                    run_id=execution_run_id[0] if execution_run_id else "unavailable",
+                    failed_stage="sse_execution_wrapper",
+                )
                 if not disconnected.is_set():
                     loop.call_soon_threadsafe(
                         queue.put_nowait,
@@ -273,20 +316,88 @@ def stream_incident_investigation_events(
                         },
                     )
             finally:
-                loop.call_soon_threadsafe(queue.put_nowait, None)
+                worker_completed.set()
+                try:
+                    loop.call_soon_threadsafe(queue.put_nowait, None)
+                except RuntimeError:
+                    # The ASGI loop may already be closing after a client/server
+                    # cancellation. The final lifecycle record below captures it.
+                    pass
 
         worker = asyncio.create_task(asyncio.to_thread(execute))
+        _logger.info(
+            "SSE investigation stream started: incident_id=%s worker_completed=%s",
+            incident_id,
+            worker_completed.is_set(),
+        )
         try:
             while True:
-                event = await queue.get()
+                try:
+                    event = await asyncio.wait_for(
+                        queue.get(), timeout=_SSE_HEARTBEAT_INTERVAL_SECONDS
+                    )
+                except TimeoutError:
+                    if worker_completed.is_set():
+                        # The worker schedules its sentinel in its finally block;
+                        # wait for that ordered queue item instead of emitting a
+                        # heartbeat after execution has already ended.
+                        event = await queue.get()
+                    else:
+                        yield ": keep-alive\n\n"
+                        continue
                 if event is None:
+                    exit_reason = "normal_sentinel"
                     break
+                event_type = event.get("event_type")
+                if isinstance(event_type, str):
+                    # Record the event handed to StreamingResponse before yielding;
+                    # cancellation may close the generator while it is suspended.
+                    last_yielded_event_type[0] = event_type
                 yield _sse_message(event)
+                if isinstance(event_type, str):
+                    # Resumption means StreamingResponse finished sending this chunk.
+                    last_successful_event_type[0] = event_type
+                    if event_type in _SSE_TERMINAL_EVENTS:
+                        terminal_event_delivery_completed.set()
+        except asyncio.CancelledError:
+            exit_reason = "cancellation"
+            raise
+        except GeneratorExit:
+            exit_reason = "cancellation"
+            raise
+        except Exception:
+            exit_reason = "exception"
+            raise
         finally:
-            disconnected.set()
-            # Wait for the current graph step to stop before releasing resources.
-            await asyncio.gather(worker, return_exceptions=True)
-            _release_execution(incident_id)
+            worker_completed_on_exit = worker_completed.is_set()
+            if exit_reason != "normal_sentinel" and not worker_completed_on_exit:
+                disconnected.set()
+            try:
+                # Starlette cancels the response task on disconnect. Shield this
+                # cleanup wait so the worker can observe the flag, persist its
+                # cancellation outcome, and release the per-incident lock.
+                with anyio.CancelScope(shield=True):
+                    await asyncio.gather(worker, return_exceptions=True)
+            finally:
+                _release_execution(incident_id)
+                _logger.info(
+                    "SSE investigation stream finished: incident_id=%s run_id=%s "
+                    "exit_reason=%s worker_completed_on_exit=%s "
+                    "worker_completed_after_cleanup=%s last_yielded_event_type=%s "
+                    "last_successful_event_type=%s "
+                    "disconnected=%s terminal_event_delivery_completed=%s "
+                    "worker_exception_type=%s",
+                    incident_id,
+                    execution_run_id[0] if execution_run_id else None,
+                    exit_reason,
+                    worker_completed_on_exit,
+                    worker_completed.is_set(),
+                    last_yielded_event_type[0],
+                    last_successful_event_type[0],
+                    disconnected.is_set(),
+                    terminal_event_delivery_completed.is_set(),
+                    worker_exception_type[-1] if worker_exception_type else None,
+                )
 
     return StreamingResponse(
         event_stream(),

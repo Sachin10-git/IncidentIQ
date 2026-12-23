@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 import time
 from dataclasses import dataclass
 from datetime import datetime
@@ -20,6 +21,10 @@ from app.ingestion.embedder import (
 from app.ingestion.parsers.github_issue_parser import parse_github_issue_record
 from app.ingestion.parsers.postmortem_parser import parse_postmortem_record
 from app.ingestion.parsers.synthetic_parser import parse_synthetic_scenario_directory
+from app.ingestion.parsers.technical_document_parser import (
+    TechnicalDocumentManifestError,
+    parse_technical_document_manifest,
+)
 from app.retrieval.qdrant_store import (
     COLLECTION_NAME,
     create_collection_if_not_exists,
@@ -44,6 +49,21 @@ class QdrantIngestionResult:
     collection_name: str
     embedding_dimension: int
     batch_size: int
+    elapsed_seconds: float
+
+
+@dataclass(frozen=True, slots=True)
+class CuratedManifestIngestionResult:
+    """Counts for an explicit curated-manifest ingestion into one collection."""
+
+    total_documents: int
+    total_chunks: int
+    total_embeddings: int
+    total_points_upserted: int
+    failed_batch_count: int
+    collection_name: str
+    point_count_before: int
+    point_count_after: int
     elapsed_seconds: float
 
 
@@ -168,7 +188,7 @@ def validate_collection_configuration(
 ) -> None:
     """Ensure the collection exists with 384-dimensional COSINE vectors."""
 
-    create_collection_if_not_exists(client)
+    create_collection_if_not_exists(client, collection_name)
 
     try:
         info = client.get_collection(collection_name)
@@ -293,4 +313,78 @@ def ingest_chunks(
         embedding_dimension=EMBEDDING_DIMENSION,
         batch_size=batch_size,
         elapsed_seconds=elapsed,
+    )
+
+
+def ingest_curated_manifest(
+    client: QdrantClient,
+    manifest_path: Path,
+    *,
+    collection_name: str,
+    batch_size: int = 32,
+    chunk_config: ChunkingConfig | None = None,
+) -> CuratedManifestIngestionResult:
+    """Validate and incrementally upsert only documents listed in a manifest.
+
+    A collection name is mandatory so this entry point cannot silently target the
+    production collection. Existing collection contents are never deleted or reset.
+    """
+
+    started = time.perf_counter()
+    if not isinstance(collection_name, str) or not collection_name.strip():
+        raise QdrantIngestionError("An explicit non-empty target collection is required.")
+    collection_name = collection_name.strip()
+    if re.fullmatch(r"[A-Za-z0-9_-]{1,128}", collection_name, flags=re.ASCII) is None:
+        raise QdrantIngestionError("Target collection name contains unsupported characters.")
+
+    try:
+        documents = parse_technical_document_manifest(manifest_path)
+    except TechnicalDocumentManifestError as exc:
+        raise QdrantIngestionError(f"Curated manifest validation failed: {exc}") from exc
+    if not documents:
+        raise QdrantIngestionError("Curated manifest contains no documents.")
+
+    document_ids = [document.document_id for document in documents]
+    if len(document_ids) != len(set(document_ids)):
+        raise QdrantIngestionError("Curated manifest contains duplicate document IDs.")
+
+    active_chunk_config = chunk_config or ChunkingConfig()
+    chunks = [
+        chunk
+        for document in documents
+        for chunk in chunk_document(document, active_chunk_config)
+    ]
+
+    validate_collection_configuration(client, collection_name)
+    try:
+        count_before = int(client.count(collection_name=collection_name, exact=True).count)
+    except Exception as exc:
+        raise QdrantIngestionError(
+            f"Could not count points in target collection '{collection_name}'."
+        ) from exc
+
+    result = ingest_chunks(
+        client,
+        chunks,
+        batch_size=batch_size,
+        collection_name=collection_name,
+    )
+
+    try:
+        count_after = int(client.count(collection_name=collection_name, exact=True).count)
+    except Exception as exc:
+        raise QdrantIngestionError(
+            f"Could not count points in target collection '{collection_name}' after ingestion."
+        ) from exc
+
+    return CuratedManifestIngestionResult(
+        total_documents=result.total_documents,
+        total_chunks=result.total_chunks,
+        total_embeddings=result.total_embeddings,
+        total_points_upserted=result.total_points_upserted,
+        failed_batch_count=result.failed_batch_count,
+        collection_name=result.collection_name,
+        point_count_before=count_before,
+        point_count_after=count_after,
+        elapsed_seconds=time.perf_counter() - started,
     )

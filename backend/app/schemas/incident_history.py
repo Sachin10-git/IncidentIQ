@@ -106,6 +106,13 @@ class WorkspaceRetrievalAttempt(BaseModel):
     used_fallback: bool
     status: Literal["succeeded", "empty", "failed"]
     evidence: list[WorkspaceEvidenceRecord]
+    service_pass_ran: bool | None = None
+    service_pass_candidate_count: int | None = None
+    component_pass_ran: bool | None = None
+    component_pass_candidate_count: int | None = None
+    global_fallback_pass_ran: bool | None = None
+    global_fallback_candidate_count: int | None = None
+    unique_merged_candidate_count: int | None = None
 
 
 class WorkspaceEvidenceGrade(BaseModel):

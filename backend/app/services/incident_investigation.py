@@ -1,7 +1,11 @@
 """Execution adapter from persisted API incidents to the Phase 4 graph."""
 
+import json
+import logging
+import traceback
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
+from pathlib import Path
 from time import perf_counter
 from typing import Any
 from uuid import uuid4
@@ -52,10 +56,81 @@ _PROGRESS_EVENT_TYPES = {
     "evidence_verifier": "evidence_verification",
     "evidence_abstention": "evidence_abstention",
 }
+_logger = logging.getLogger(__name__)
 
 
 class ProgressStreamDisconnected(RuntimeError):
     """Raised by a progress callback to stop work after its client disconnects."""
+
+
+def _traceback_locations(error: BaseException) -> list[dict[str, str | int]]:
+    """Return stack locations only, excluding exception text and local values."""
+
+    return [
+        {
+            "file": Path(frame.filename).name,
+            "line": frame.lineno,
+            "function": frame.name,
+        }
+        for frame in traceback.extract_tb(error.__traceback__)[-32:]
+    ]
+
+
+def _execution_diagnostic(
+    error: Exception,
+    *,
+    incident_id: str,
+    run_id: str,
+    failed_stage: str,
+) -> dict[str, Any]:
+    """Build safe internal diagnostics without exception messages or locals."""
+
+    diagnostic: dict[str, Any] = {
+        "incident_id": incident_id,
+        "run_id": run_id,
+        "failed_stage": failed_stage,
+        "exception_type": type(error).__name__,
+        "traceback": _traceback_locations(error),
+        "cause_chain": [],
+    }
+    seen = {id(error)}
+    cause = error.__cause__ or error.__context__
+    while cause is not None and id(cause) not in seen and len(diagnostic["cause_chain"]) < 4:
+        seen.add(id(cause))
+        diagnostic["cause_chain"].append(
+            {
+                "exception_type": type(cause).__name__,
+                "traceback": _traceback_locations(cause),
+            }
+        )
+        cause = cause.__cause__ or cause.__context__
+    return diagnostic
+
+
+def log_investigation_execution_exception(
+    error: Exception,
+    *,
+    incident_id: str,
+    run_id: str,
+    failed_stage: str,
+) -> dict[str, Any]:
+    """Log safe exception details and return the same internal diagnostic record."""
+
+    diagnostic = _execution_diagnostic(
+        error,
+        incident_id=incident_id,
+        run_id=run_id,
+        failed_stage=failed_stage,
+    )
+    _logger.error(
+        "Incident investigation execution failed: incident_id=%s run_id=%s "
+        "failed_stage=%s diagnostic=%s",
+        diagnostic["incident_id"],
+        diagnostic["run_id"],
+        diagnostic["failed_stage"],
+        json.dumps(diagnostic, sort_keys=True),
+    )
+    return diagnostic
 
 
 def _incident_graph_input(
@@ -276,17 +351,35 @@ def execute_incident_investigation(
 
     started = perf_counter()
     run_state: IncidentWorkflowState = {}
+    progress_delivery_available = progress_callback is not None
 
     def notify(event_type: str, **progress: Any) -> None:
-        if progress_callback is not None:
-            progress_callback(
-                {
-                    "incident_id": incident.incident_id,
-                    "run_id": run_id,
-                    "event_type": event_type,
-                    "timestamp": datetime.now(timezone.utc).isoformat(),
-                    "progress": progress,
-                }
+        nonlocal progress_delivery_available
+        if not progress_delivery_available or progress_callback is None:
+            return
+        event = {
+            "incident_id": incident.incident_id,
+            "run_id": run_id,
+            "event_type": event_type,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "progress": progress,
+        }
+        try:
+            progress_callback(event)
+        except ProgressStreamDisconnected:
+            # A real client disconnect is the established cancellation signal.
+            raise
+        except Exception as exc:
+            # Progress delivery is best effort. A queue/loop delivery error must
+            # not turn a healthy investigation into a failed run.
+            progress_delivery_available = False
+            _logger.warning(
+                "Incident investigation progress delivery disabled: incident_id=%s "
+                "run_id=%s event_type=%s exception_type=%s",
+                incident.incident_id,
+                run_id,
+                event_type,
+                type(exc).__name__,
             )
 
     try:
@@ -295,11 +388,11 @@ def execute_incident_investigation(
             incident_context=context,
             incident_symptoms=symptoms,
         )
+        run_state = dict(initial_state)
         notify("investigation_started", status="investigating")
         if progress_callback is None:
             final_state = graph.invoke(initial_state)
         else:
-            run_state = dict(initial_state)
             for update in graph.stream(initial_state, stream_mode="updates"):
                 if not isinstance(update, dict):
                     continue
@@ -325,16 +418,36 @@ def execute_incident_investigation(
             final_state = run_state
         if not isinstance(final_state, dict):
             raise TypeError("Compiled investigation workflow returned an invalid state.")
-    except Exception:
+    except Exception as exc:
         total_ms = max(0.0, (perf_counter() - started) * 1000)
-        updates: dict[str, Any] = {
-            "status": "failed",
+        diagnostic = log_investigation_execution_exception(
+            exc,
+            incident_id=incident.incident_id,
+            run_id=run_id,
+            failed_stage="workflow_execution",
+        )
+        failure_state: IncidentWorkflowState = {
+            **run_state,
+            "workflow_status": "failed",
             "failed_stage": "workflow_execution",
             "error_category": "unknown_error",
             "error_message": "Investigation workflow failed.",
-            "latency": StageLatencies(total_pipeline_latency_ms=total_ms),
-            "workflow_metadata": {"workflow_status": "failed"},
         }
+        updates = _record_updates(
+            failure_state,
+            query=query,
+            context=context,
+            total_ms=total_ms,
+        )
+        updates["status"] = "failed"
+        updates["failed_stage"] = "workflow_execution"
+        updates["error_category"] = "unknown_error"
+        updates["error_message"] = "Investigation workflow failed."
+        updates["workflow_metadata"] = {
+            **(updates.get("workflow_metadata") or {}),
+            "workflow_execution_diagnostic": diagnostic,
+        }
+        updates["latency"] = StageLatencies(total_pipeline_latency_ms=total_ms)
         run_repository.update_run(run_id, **updates)
         incident_repository.update_status(incident.incident_id, "failed")
         result = IncidentInvestigationResponse(

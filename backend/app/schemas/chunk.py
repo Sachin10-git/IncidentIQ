@@ -22,7 +22,7 @@ class DocumentChunk(BaseModel):
     text: str = Field(min_length=1)
     token_count: int = Field(ge=1, le=480)
     section_title: str | None = None
-    source_type: Literal["postmortem", "github_issue", "synthetic"]
+    source_type: Literal["postmortem", "github_issue", "synthetic", "technical_document"]
     source_name: str | None = None
     source_url: str | None = None
     api_url: str | None = None

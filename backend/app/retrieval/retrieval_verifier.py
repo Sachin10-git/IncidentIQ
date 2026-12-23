@@ -7,9 +7,10 @@ from typing import Any
 
 from qdrant_client import QdrantClient
 from qdrant_client.http.models import ScoredPoint
-from qdrant_client.models import Distance
+from qdrant_client.models import Distance, FieldCondition, Filter, MatchAny, MatchValue
 
 from app.ingestion.embedder import EMBEDDING_DIMENSION
+from app.retrieval.component_normalization import component_filter_values
 from app.retrieval.qdrant_store import (
     COLLECTION_NAME,
     QdrantConnectionError,
@@ -146,6 +147,8 @@ def retrieve(
     collection_name: str = COLLECTION_NAME,
     expected_point_count: int | None = None,
     query_embedding: Sequence[float] | None = None,
+    service: str | None = None,
+    component: str | None = None,
 ) -> list[RetrievalResult]:
     """Embed a query and retrieve top-k points without modifying Qdrant."""
 
@@ -153,6 +156,10 @@ def retrieve(
         raise RetrievalVerificationError("Query text must not be empty.")
     if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k <= 0:
         raise RetrievalVerificationError("top_k must be a positive integer.")
+    if service is not None and (not isinstance(service, str) or not service.strip()):
+        raise RetrievalVerificationError("Service filter must be non-empty text.")
+    if component is not None and (not isinstance(component, str) or not component.strip()):
+        raise RetrievalVerificationError("Component filter must be non-empty text.")
 
     selected_client = client or create_qdrant_client()
     owns_client = client is None
@@ -180,12 +187,33 @@ def retrieve(
             raise RetrievalVerificationError("Query embedding contains non-finite values.")
 
         try:
+            query_filter = None
+            conditions = []
+            if service is not None:
+                conditions.append(
+                    FieldCondition(
+                        key="service",
+                        match=MatchValue(value=service.strip()),
+                    )
+                )
+            if component is not None:
+                conditions.append(
+                    FieldCondition(
+                        key="component",
+                        match=MatchAny(any=component_filter_values(component)),
+                    )
+                )
+            if conditions:
+                query_filter = Filter(
+                    must=conditions
+                )
             response = selected_client.query_points(
                 collection_name=collection_name,
                 query=embedding,
                 limit=top_k,
                 with_payload=True,
                 with_vectors=False,
+                **({"query_filter": query_filter} if query_filter is not None else {}),
             )
         except Exception as exc:
             raise QdrantConnectionError(

@@ -72,14 +72,33 @@ def test_missing_context_uses_original_query_unchanged() -> None:
 def test_retrieves_configured_candidate_pool_and_preserves_evidence_metadata() -> None:
     state = create_initial_workflow_state("Payments API returns HTTP 500")
     state["context_analysis"] = IncidentContextAnalysis(
-        original_incident_query=state["original_incident_query"], service="payments-api"
+        original_incident_query=state["original_incident_query"],
+        service="payments-api",
+        component="api gateway",
     )
     settings = Settings(_env_file=None, RETRIEVAL_CANDIDATE_K=13)
     returned = [evidence(score=0.88), evidence(rank=2, score=0.72, chunk_id="chunk-2")]
     calls = []
 
-    def fake_retriever(query, *, candidate_k, settings):
-        calls.append((query, candidate_k, settings))
+    def fake_retriever(
+        query,
+        *,
+        candidate_k,
+        settings,
+        service=None,
+        component=None,
+        pass_counts=None,
+    ):
+        calls.append((query, candidate_k, settings, service, component))
+        pass_counts.update(
+            service_pass_ran=True,
+            service_pass_candidate_count=1,
+            component_pass_ran=True,
+            component_pass_candidate_count=2,
+            global_fallback_pass_ran=True,
+            global_fallback_candidate_count=3,
+            unique_merged_candidate_count=2,
+        )
         return returned
 
     update = retrieve_candidates_for_state(
@@ -88,19 +107,44 @@ def test_retrieves_configured_candidate_pool_and_preserves_evidence_metadata() -
         candidate_retriever=fake_retriever,
     )
 
-    assert calls == [(
-        "Payments API returns HTTP 500\n\nIncident context: service: payments-api",
-        13,
-        settings,
-    )]
+    assert calls == [
+        (
+            "Payments API returns HTTP 500\n\nIncident context: "
+            "service: payments-api; component: api gateway",
+            13,
+            settings,
+            "payments-api",
+            "api gateway",
+        )
+    ]
     assert update["retrieved_evidence_candidates"] == returned
     assert update["retrieved_evidence_candidates"][0] is returned[0]
     assert update["retrieved_evidence_candidates"][0].rank == 1
     assert update["retrieved_evidence_candidates"][0].score == 0.88
     assert update["retrieved_evidence_candidates"][0].payload["private_field"]
     assert update["retrieved_evidence_candidates"][0].source_url == "https://example.test/report"
-    assert update["current_retrieval_query"].endswith("service: payments-api")
+    assert update["current_retrieval_query"].endswith(
+        "service: payments-api; component: api gateway"
+    )
     assert update["retrieval_history"][0]["status"] == "succeeded"
+    assert update["retrieval_history"][0]["service_pass_candidate_count"] == 1
+    assert update["retrieval_history"][0]["component_pass_candidate_count"] == 2
+    assert update["retrieval_history"][0]["global_fallback_candidate_count"] == 3
+    assert update["retrieval_history"][0]["unique_merged_candidate_count"] == 2
+
+
+def test_missing_service_context_does_not_request_service_filter() -> None:
+    state = create_initial_workflow_state("Investigate an unknown service failure")
+    calls = []
+
+    def fake_retriever(query, *, candidate_k, settings):
+        calls.append((query, candidate_k, settings))
+        return [evidence()]
+
+    update = retrieve_candidates_for_state(state, candidate_retriever=fake_retriever)
+
+    assert len(calls) == 1
+    assert update["retrieved_evidence_candidates"] == [evidence()]
 
 
 def test_retrieval_history_update_appends_without_replacing_prior_attempts() -> None:

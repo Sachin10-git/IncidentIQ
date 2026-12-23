@@ -23,6 +23,8 @@ const dashboard = loadTypeScript("lib/api/dashboard.ts");
 const documents = loadTypeScript("lib/api/documents.ts");
 const evaluations = loadTypeScript("lib/api/evaluations.ts");
 const workspace = loadTypeScript("lib/api/workspace.ts");
+const evaluationProxy = loadTypeScript("app/api/backend/[...path]/route.ts");
+const { NextRequest } = require("next/server");
 
 async function withMockFetch(implementation, run) {
   const original = global.fetch;
@@ -130,6 +132,42 @@ test("all read API clients use a safe message for server errors", async () => {
         assert.equal(error.message.includes("secret provider body"), false);
         return true;
       });
+    });
+  }
+});
+
+test("evaluation detail proxy forwards Phase 2 and uppercase Phase 4 report IDs", async () => {
+  const reportIds = [
+    "naive_rag_baseline",
+    "phase4_graph_evaluation_20261220T163553717292Z_621d9d53",
+  ];
+  for (const reportId of reportIds) {
+    let clientUrl = "";
+    await withMockFetch(async (url) => {
+      clientUrl = String(url);
+      return new Response(JSON.stringify({ run: { run_id: reportId } }), { status: 200 });
+    }, async () => {
+      const detail = await evaluations.fetchEvaluationReport(reportId);
+      assert.equal(detail.run.run_id, reportId);
+    });
+    assert.equal(clientUrl, `/api/backend/evaluations/${reportId}`);
+
+    let forwardedUrl = "";
+    await withMockFetch(async (url, options) => {
+      assert.equal(options.method, "GET");
+      forwardedUrl = String(url);
+      return new Response(JSON.stringify({ run_id: reportId }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }, async () => {
+      const request = new NextRequest(`http://localhost/api/backend/evaluations/${reportId}`);
+      const response = await evaluationProxy.GET(request, {
+        params: { path: ["evaluations", reportId] },
+      });
+      assert.equal(response.status, 200);
+      assert.equal((await response.json()).run_id, reportId);
+      assert.equal(new URL(forwardedUrl).pathname, `/api/evaluations/${reportId}`);
     });
   }
 });

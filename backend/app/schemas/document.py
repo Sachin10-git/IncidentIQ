@@ -15,7 +15,7 @@ class NormalizedDocument(BaseModel):
 
     document_id: str = Field(min_length=1)
     schema_version: str = SCHEMA_VERSION
-    source_type: Literal["postmortem", "github_issue", "synthetic"]
+    source_type: Literal["postmortem", "github_issue", "synthetic", "technical_document"]
     source_name: str = Field(min_length=1)
     source_record_id: str = Field(min_length=1)
     source_url: str | None = None

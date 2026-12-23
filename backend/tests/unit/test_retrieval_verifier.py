@@ -161,6 +161,73 @@ def test_top_k_retrieval(monkeypatch) -> None:
     assert client.queries[0]["limit"] == 3
 
 
+def test_service_filter_uses_exact_indexed_payload_field(monkeypatch) -> None:
+    client = MockQdrantClient(points=[make_scored_point()])
+    monkeypatch.setattr(
+        "app.retrieval.retrieval_verifier.embed_query",
+        lambda query: [0.1] * 384,
+    )
+
+    results = retrieve("payment incident", client=client, top_k=4, service=" billing-payment-api ")
+
+    assert len(results) == 1
+    query_filter = client.queries[0]["query_filter"]
+    assert len(query_filter.must) == 1
+    assert query_filter.must[0].key == "service"
+    assert query_filter.must[0].match.value == "billing-payment-api"
+    assert client.queries[0]["limit"] == 4
+
+
+def test_missing_service_uses_unfiltered_global_query(monkeypatch) -> None:
+    client = MockQdrantClient(points=[make_scored_point()])
+    monkeypatch.setattr(
+        "app.retrieval.retrieval_verifier.embed_query",
+        lambda query: [0.1] * 384,
+    )
+
+    results = retrieve("payment incident", client=client, top_k=4)
+
+    assert len(results) == 1
+    assert "query_filter" not in client.queries[0]
+
+
+def test_component_filter_uses_exact_component_payload_field(monkeypatch) -> None:
+    client = MockQdrantClient(points=[make_scored_point()])
+    monkeypatch.setattr(
+        "app.retrieval.retrieval_verifier.embed_query",
+        lambda query: [0.1] * 384,
+    )
+
+    from app.retrieval.component_normalization import component_filter_values
+
+    for incident_component in (
+        "PostgreSQL connection pool",
+        "database connection pool",
+        "connection pool",
+    ):
+        retrieve(
+            "database connection pool",
+            client=client,
+            top_k=5,
+            component=incident_component,
+        )
+
+    for query in client.queries:
+        query_filter = query["query_filter"]
+        assert len(query_filter.must) == 1
+        assert query_filter.must[0].key == "component"
+        assert set(query_filter.must[0].match.any) == set(
+            component_filter_values("database connection pool")
+        )
+
+
+def test_unknown_component_filter_stays_exact() -> None:
+    from app.retrieval.component_normalization import component_filter_values
+
+    assert component_filter_values("response serializer") == ["response serializer"]
+    assert component_filter_values("request handler") == ["request handler"]
+
+
 def test_result_parsing() -> None:
     result = parse_retrieval_result(make_scored_point(), rank=1)
 

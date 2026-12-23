@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from datetime import datetime, timezone
 
 from app.graph.state import GradingAttempt, IncidentWorkflowState
+from app.retrieval.component_normalization import normalize_component
 from app.retrieval.retrieval_verifier import RetrievalResult
 from app.schemas.context_analysis import IncidentContextAnalysis
 from app.schemas.evidence_grading import (
@@ -69,11 +70,6 @@ _SERVICE_ALIASES = {
     "order-processing-worker": "commerce-order-worker",
     "catalog-api": "retail-catalog-api",
     "notification-service": "communication-notifier",
-}
-_COMPONENT_ALIASES = {
-    "connectionpool": "databaseconnectionpool",
-    "databaseconnectionpool": "databaseconnectionpool",
-    "postgresqlconnectionpool": "databaseconnectionpool",
 }
 
 
@@ -245,7 +241,7 @@ def _match(expected: str | None, observed: str | None, label: str) -> MatchAsses
             observed=observed,
             reason=f"{label} context or evidence metadata is unavailable.",
         )
-    if _normalize_component(expected) == _normalize_component(observed):
+    if normalize_component(expected) == normalize_component(observed):
         return MatchAssessment(
             classification="match",
             expected=expected,
@@ -287,13 +283,6 @@ def _service_match(expected: str | None, observed: str | None) -> MatchAssessmen
         observed=observed,
         reason="Evidence service differs from incident context.",
     )
-
-
-def _normalize_component(value: str) -> str:
-    """Canonicalize known component labels after separator normalization."""
-
-    normalized = re.sub(r"[^a-z0-9]", "", value.casefold())
-    return _COMPONENT_ALIASES.get(normalized, normalized)
 
 
 def _service_component_match(

@@ -64,6 +64,7 @@ def verify_qdrant_connection(
 
 def create_collection_if_not_exists(
     client: QdrantClient,
+    collection_name: str = COLLECTION_NAME,
 ) -> Literal["created", "already_exists"]:
     """Create the IncidentIQ knowledge collection if it does not exist.
 
@@ -79,11 +80,14 @@ def create_collection_if_not_exists(
     """
 
     try:
-        if client.collection_exists(COLLECTION_NAME):
+        if not isinstance(collection_name, str) or not collection_name.strip():
+            raise ValueError("collection_name must be a non-empty string.")
+        collection_name = collection_name.strip()
+        if client.collection_exists(collection_name):
             return "already_exists"
 
         client.create_collection(
-            collection_name=COLLECTION_NAME,
+            collection_name=collection_name,
             vectors_config=VectorParams(
                 size=VECTOR_DIMENSION,
                 distance=Distance.COSINE,
@@ -91,7 +95,7 @@ def create_collection_if_not_exists(
         )
     except (HTTPError, ApiException, QdrantException) as exc:
         raise QdrantConnectionError(
-            f"Could not manage Qdrant collection '{COLLECTION_NAME}': {exc}"
+            f"Could not manage Qdrant collection '{collection_name}': {exc}"
         ) from exc
 
     return "created"
